@@ -11,7 +11,7 @@ What was measured, on which data and with which command, and the problems met al
 | Item | Value |
 | --- | --- |
 | Machine | harlock, two RTX 2080 Ti of 11 GB, driver 565.57.01; each step took a card no process was on: retrieval one, generation two, the system's server on one and retrieval on the other |
-| Code | before: `849f1be` on main, evaluation scope PPM alone (`B028451`, `2025-2026`); after: `57575e2` on `47-fisica2`, PPM and FISICA II (`B024251`, `2025-2026`); the artefact records `57575e2`, clean |
+| Code | before: `849f1be` on main, evaluation scope PPM alone (`B028451`, `2025-2026`); after: `57575e2`, a commit of PR #260 that `git fetch origin pull/260/head` brings back, PPM and FISICA II (`B024251`, `2025-2026`); the artefact records `57575e2`, clean |
 | Index | the snapshot `data/snapshots/20261119-133451/` restored on harlock's Qdrant server: `slides` 2669 points, `unifi_web` 29114 |
 | Retrieval | `Qwen/Qwen3-Embedding-0.6B` and `Qwen/Qwen3-Reranker-0.6B`; each question searched in its gold target collection; the top 10 for the retrieval metrics, the product's top 5 and cut-off 0.5 for the answer |
 | System | `Qwen/Qwen3-4B-Instruct-2507` at `cdbee75f17c01a7cc42f958dc650907174af0554`, fp16, vLLM 0.32.0 with `--max-model-len 16384 --gpu-memory-utilization 0.96 --enforce-eager --seed 0 --generation-config vllm --max-num-seqs 1 --no-enable-prefix-caching`; temperature 0, seed 0 |
@@ -74,9 +74,9 @@ The share of answerable questions wrongly refused is one of `#253`'s measures of
 ### Reproducibility
 
 ```bash
-uv run python -m rag.gold gold/control.jsonl                 # at 849f1be (before) and at 57575e2 (after)
+uv run python -m rag.gold gold/control.jsonl                 # at 849f1be (before) and at PR #260's 57575e2 (after)
 uv run python -m rag.gold gold/control.jsonl --no-rerank
-uv run python -m rag.gold gold/fisica2.jsonl                 # at 57575e2 only
+uv run python -m rag.gold gold/fisica2.jsonl                 # after only
 uv run python -m rag.eval generate gold/fisica2.jsonl --run-id m3-fisica2-run1 --index-snapshot data/snapshots/20261119-133451 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --quantisation fp16
 ```
 

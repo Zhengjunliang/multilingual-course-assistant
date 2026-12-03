@@ -20,7 +20,7 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 
 hit@5 scores the first five hits with no relevance cut-off, so the arms with and without the reranker compare; `rag.gold --min-score 0.5` applies the product's cut-off and also prints how many sources each question kept.
 
-The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English over PPM and Italian over FISICA II: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`.
+The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14, and `fisica2.jsonl`'s in that of 2026-12-03; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English over PPM and Italian over FISICA II: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`.
 
 ## Storage
 
