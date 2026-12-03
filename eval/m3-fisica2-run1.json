@@ -1,0 +1,381 @@
+{
+  "run_id": "m3-fisica2-run1",
+  "generated_at": "2026-12-03T11:20:50+00:00",
+  "code": {
+    "commit": "57575e21787598ebbede5509e2eeff0a4deae85f",
+    "dirty": false
+  },
+  "gold": {
+    "path": "gold/fisica2.jsonl",
+    "sha256": "cd975dc5a0364bfb5c542efc8755bb00897ff1dd68b98e76cbb486db565e6b94"
+  },
+  "index": {
+    "points": {
+      "slides": {
+        "points": 2669
+      },
+      "unifi_web": {
+        "points": 29114,
+        "runs": {
+          "crawl-20260822-143647": 26047,
+          "crawl-20260822-164843": 3051,
+          "live-20261031-231043": 16
+        }
+      }
+    },
+    "snapshot": {
+      "directory": "20261119-133451",
+      "taken_at": "2026-11-19T13:34:51+00:00",
+      "sha256": {
+        "slides": "71889c222cf2162f9b13d644f1b3cdcf3824227c0d96e19a5501475e52882875",
+        "unifi_web": "81acf342a911db72953a7bba8fe3815a6f254ea2108a06bb6e9dc52b40db859f"
+      }
+    },
+    "ingest_source": "crawl",
+    "ingest_run_id": null
+  },
+  "retrieval_settings": {
+    "dense_model": "Qwen/Qwen3-Embedding-0.6B",
+    "rerank_model": "Qwen/Qwen3-Reranker-0.6B",
+    "rank_depth": 10,
+    "top_k": 5,
+    "relevance_cutoff": 0.5
+  },
+  "system": {
+    "model": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "quantisation": "fp16",
+    "server": {
+      "version": "0.32.0"
+    },
+    "sampling": {
+      "temperature": 0.0,
+      "seed": 0
+    }
+  },
+  "answers": {
+    "path": "data/eval/m3-fisica2-run1/answers.jsonl",
+    "sha256": "b12a448054156a2c3ad3a170a1d890429c5dccd247b651930b80eaef7f9c991f",
+    "refused": {
+      "all": 0,
+      "it": 0
+    },
+    "language_consistency": {
+      "all": 1.0,
+      "it": 1.0
+    }
+  },
+  "questions": {
+    "f001": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f002": {
+      "locale": "it",
+      "rank": {
+        "rerank": 7,
+        "fusion": 9
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f003": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f004": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f005": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f006": {
+      "locale": "it",
+      "rank": {
+        "rerank": 9,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f007": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f008": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f009": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f010": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": 8
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f011": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f012": {
+      "locale": "it",
+      "rank": {
+        "rerank": 9,
+        "fusion": 9
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f013": {
+      "locale": "it",
+      "rank": {
+        "rerank": 3,
+        "fusion": 8
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f014": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f015": {
+      "locale": "it",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f016": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f017": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f018": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f019": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f020": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f021": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f022": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f023": {
+      "locale": "it",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f024": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f025": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f026": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": 10
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f027": {
+      "locale": "it",
+      "rank": {
+        "rerank": 7,
+        "fusion": 7
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f028": {
+      "locale": "it",
+      "rank": {
+        "rerank": 1,
+        "fusion": 3
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f029": {
+      "locale": "it",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "answer_locale": "it"
+    },
+    "f030": {
+      "locale": "it",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "answer_locale": "it"
+    }
+  },
+  "retrieval": {
+    "rerank": {
+      "all": {
+        "questions": 30,
+        "hit@1": 4,
+        "hit@3": 5,
+        "hit@5": 5,
+        "hit@10": 9,
+        "mrr@10": 0.16137566137566137
+      },
+      "it": {
+        "questions": 30,
+        "hit@1": 4,
+        "hit@3": 5,
+        "hit@5": 5,
+        "hit@10": 9,
+        "mrr@10": 0.16137566137566137
+      }
+    },
+    "fusion": {
+      "all": {
+        "questions": 30,
+        "hit@1": 0,
+        "hit@3": 4,
+        "hit@5": 4,
+        "hit@10": 10,
+        "mrr@10": 0.08494708994708994
+      },
+      "it": {
+        "questions": 30,
+        "hit@1": 0,
+        "hit@3": 4,
+        "hit@5": 4,
+        "hit@10": 10,
+        "mrr@10": 0.08494708994708994
+      }
+    }
+  },
+  "flags": {
+    "language_mismatch": []
+  }
+}
