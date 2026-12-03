@@ -2,6 +2,86 @@
 
 What was measured, on which data and with which command, and the problems met along the way. One entry per date, newest first; each entry's *Reproducibility* section says how its numbers were produced, and what of that was not kept. Decisions are owned by [decisions.md](decisions.md); the thesis chapter on experiments is written from this log (`#42`).
 
+## 2026-12-03 — FISICA II measured on harlock: PPM's gates do not move, a held-out exercise finds its textbook page in the top 5 for 5 of 30 while exam sheets fill two thirds of the excerpts, and the 4B model gives no result for 21 of 30
+
+`#47`. The before-and-after measurement of the entry of 2026-11-19, section 5, and the 30 exercises of FISICA II's 2026 exams (`gold/fisica2.jsonl`, held out of the index) answered by the system and frozen. Retrieval is `rag.gold` and `rag.eval generate`'s ranks; generation follows the protocol of the entry of 2026-11-02, without its judge step, which is `#19`'s.
+
+### 1. The setup
+
+| Item | Value |
+| --- | --- |
+| Machine | harlock, two RTX 2080 Ti of 11 GB, driver 565.57.01; each step took a card no process was on: retrieval one, generation two, the system's server on one and retrieval on the other |
+| Code | before: `849f1be` on main, evaluation scope PPM alone (`B028451`, `2025-2026`); after: `57575e2` on `47-fisica2`, PPM and FISICA II (`B024251`, `2025-2026`); the artefact records `57575e2`, clean |
+| Index | the snapshot `data/snapshots/20261119-133451/` restored on harlock's Qdrant server: `slides` 2669 points, `unifi_web` 29114 |
+| Retrieval | `Qwen/Qwen3-Embedding-0.6B` and `Qwen/Qwen3-Reranker-0.6B`; each question searched in its gold target collection; the top 10 for the retrieval metrics, the product's top 5 and cut-off 0.5 for the answer |
+| System | `Qwen/Qwen3-4B-Instruct-2507` at `cdbee75f17c01a7cc42f958dc650907174af0554`, fp16, vLLM 0.32.0 with `--max-model-len 16384 --gpu-memory-utilization 0.96 --enforce-eager --seed 0 --generation-config vllm --max-num-seqs 1 --no-enable-prefix-caching`; temperature 0, seed 0 |
+| Run | `m3-fisica2-run1` |
+
+### 2. The control group and the smoke gate, before and after
+
+| Set | Arm | hit@5 before (PPM) | hit@5 after (PPM and FISICA II) |
+| --- | --- | --- | --- |
+| control | rerank | 5/5 | 5/5 |
+| control | no rerank | 5/5 | 5/5 |
+| smoke | rerank | 38/40 | 38/40 |
+| smoke | no rerank | 37/40 | 37/40 |
+
+The misses are the same questions on both sides: `q018` and `q028` with the reranker, `q015`, `q035` and `q036` without, the misses of the entry of 2026-11-02, section 3, on that entry's snapshot. Widening the scope to FISICA II's 1180 passages changes no PPM question's outcome.
+
+### 3. The held-out exercises: retrieval
+
+| Arm | hit@1 | hit@3 | hit@5 | hit@10 | MRR@10 |
+| --- | --- | --- | --- | --- | --- |
+| rerank | 4 | 5 | **5** | 9 | 0.161 |
+| no rerank | 0 | 4 | 4 | 10 | 0.085 |
+
+Out of 30, all Italian. A hit is a passage of the gold's textbook file whose pages hold the gold's page, the page that teaches the theory of the exercise's first part ([gold/README.md](../gold/README.md), section "Writing rules", rule 6). `rag.gold gold/fisica2.jsonl` gives the same hit@5: `f013`, `f015`, `f023`, `f028` and `f030` with the reranker, the same but `f013` without it.
+
+The answers' 148 excerpts (the top 5 above the cut-off; `f018` kept 3), traced to their passages in the index:
+
+| Source | Excerpts |
+| --- | --- |
+| Exam question sheets, 2022 to 2025 | 96 |
+| The textbook chapter of the gold's page | 40 |
+| Another textbook chapter | 12 |
+| PPM | 0 |
+
+With the reranker the first passage is an exam sheet for 22 of the 30 questions. 23 questions have at least one passage of the gold's chapter in their top 5; `f002`, `f014` and `f024` have exam sheets alone. A question is an exam exercise, and the passages most like it are other exercises, some of them the same exercise with other numbers in an earlier year, which the answers to `f001`, `f007` and `f009` name. The sheets hold exercises without solutions, which stay out of the index ([decisions.md](decisions.md), 2026-11-19). hit@5 therefore says whether the theory's page reaches the top 5 beside the sheets, not whether retrieval found related material.
+
+### 4. The held-out exercises: answers
+
+Each answer was labelled against its exercise's final values (`## Valori finali` in `data/gold/answers/`): right when every part's final value is right within a relative tolerance of 5%, the tolerance `#19`'s numeric check takes from SciBench; partly right when at least one part's is; wrong otherwise, a refusal included. Labelled by Claude, confirmed by the author.
+
+| Label | Answers | Questions |
+| --- | --- | --- |
+| Right | 2 | `f004`, `f030` |
+| Partly right | 3 | `f007`, `f021`, `f023` |
+| Wrong, a result given | 4 | `f006`, `f015`, `f026`, `f028` |
+| Wrong, no result | 21 | `f001`, `f002`, `f003`, `f005`, `f008`, `f009`, `f010`, `f011`, `f012`, `f013`, `f014`, `f016`, `f017`, `f018`, `f019`, `f020`, `f022`, `f024`, `f025`, `f027`, `f029` |
+
+`f004`'s second part reads 0.2048 J against 0.201 J (+1.9%), the oscillating term of the integral taken as zero.
+
+The 21 without a result say that the question's data are not in the excerpts and stop. The system prompt asks for an answer from the excerpts only and a plain statement when they do not hold it (`rag/answer.py`), and an exercise whose numbers differ from every sheet's reads to the model as not held. Four more, `f007`, `f015`, `f023` and `f028`, work part of the exercise and end on the same statement. No question reached the refusal path: each had passages above the cut-off. Of the five questions whose gold page is in the top 5, `f030` is right, `f023` partly right, `f015` and `f028` wrong, and `f013` has no result; the three whose top 5 holds exam sheets alone have none. On the site on 2026-11-19 (that entry, section 4) `f013`'s exercise got an answer, from the local Ollama's quantised model through the router.
+
+The share of answerable questions wrongly refused is one of `#253`'s measures of its abstention switch; on these exercises, with every switch off, it is 21 of 30 with no result.
+
+### 5. The server
+
+- **The KV cache on an 11 GB card**: at `--gpu-memory-utilization` 0.92 the server left 1.29 GiB for it, and at 0.95 with `--enforce-eager` 2.24 GiB, under the 2.25 GiB that 16384 tokens need; at 0.96 with `--enforce-eager` it had 2.34 GiB, 17,056 tokens. That server was ready in 71 s, holding 10396 MiB of the card.
+- **Time**: a `rag.gold` run took 23 to 54 s, and the first, the first to load the models, 82 s; generation 751 s for the 30 questions.
+- **A shared machine**: the first launch stopped while loading its first model, when another user's process had taken 9.62 GiB of a card that was empty a minute and a half earlier. From the second launch the script takes a card only when no process is on it, and stops otherwise.
+
+### Reproducibility
+
+```bash
+uv run python -m rag.gold gold/control.jsonl                 # at 849f1be (before) and at 57575e2 (after)
+uv run python -m rag.gold gold/control.jsonl --no-rerank
+uv run python -m rag.gold gold/fisica2.jsonl                 # at 57575e2 only
+uv run python -m rag.eval generate gold/fisica2.jsonl --run-id m3-fisica2-run1 --index-snapshot data/snapshots/20261119-133451 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --quantisation fp16
+```
+
+and the same for `gold/smoke.jsonl` and `gold/fisica2.jsonl --no-rerank`, with `.env` pointing `LLM_*` at the 4B server ([development.md](development.md), section "Working on the MICC servers"). On harlock every step ran from one script started under `nohup`, which restored the snapshot, checked out each commit, chose the cards and started and stopped the server and Qdrant; the script, its log and each `rag.gold` report were kept outside the repository. harlock's clock ran about 24 minutes behind, and the artefact's `generated_at` carries it. The artefact is `eval/m3-fisica2-run1.json`; the frozen answers are `data/eval/m3-fisica2-run1/answers.jsonl`, and the labels with a line of reason each `data/eval/m3-fisica2-run1/labels.txt`, outside git, on the laptop. Section 3's sources come from matching each excerpt's text against a Qdrant scroll over `course` = `B024251` on the laptop's service, which holds the same 1180 passages; the script was not kept.
+
 ## 2026-11-19 — FISICA II enters through the upload chain: 352 pages in 66 minutes on the laptop, display formulas decoded, inline ones left as OCR noise
 
 `#47`. The Elettromagnetismo part of FISICA II's textbook and the question sheets of its written exams from 2022 to 2025, added to (`B024251`, `2025-2026`) by `manage.py import_materials` and ingested by the laptop's worker as an upload is: Docling with formula decoding on every file, on the RTX 4070 Laptop GPU. What enters and why: [decisions.md](decisions.md), 2026-11-19, *A course without slides enters through the part of its textbook its exams cover, past exams are split by year, and the evaluation searches every course with material*.
