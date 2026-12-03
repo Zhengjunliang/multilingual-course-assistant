@@ -16,6 +16,7 @@ from test_agent import ScriptedCompleter
 from test_index import StubDense, StubSparse, make_chunk
 from test_search import ORM_TEXT, TASSE_TEXT, TASSE_URL, KeywordReranker, make_web_chunk
 
+from rag.chunk import Chunk, EditionKey, chunk_id_of
 from rag.gold import (
     EVAL_SCOPE,
     GoldQuestion,
@@ -28,6 +29,29 @@ from rag.gold import (
 )
 from rag.index import WEB_COLLECTION, ensure_collection, index_chunks, open_client
 from rag.search import Hit
+
+
+def other_scope_editions() -> list[Chunk]:
+    """A passage of every edition the evaluation scope pins besides
+    `make_chunk`'s, unrelated to any question, so that the edition guard lets
+    a run through."""
+    sha = "cd" * 32
+    passage = make_chunk(
+        0, "Gauss's law ties the flux through a closed surface to the charge inside."
+    )
+    return [
+        passage.model_copy(
+            update={
+                "course": key.course,
+                "academic_year": key.academic_year,
+                "source_file": "other.pdf",
+                "source_sha256": sha,
+                "chunk_id": chunk_id_of(key, sha, "classic", 0),
+            }
+        )
+        for key in EVAL_SCOPE
+        if key != EditionKey("B028451", "2025-2026")
+    ]
 
 
 def make_question(page: int = 1) -> GoldQuestion:
@@ -148,7 +172,10 @@ def test_cli_min_score_reports_how_many_sources_each_question_kept(
     ensure_collection(qdrant, StubDense().dimension())
     texts = [ORM_TEXT, "Django views render the templates.", "Merge sort splits the array."]
     index_chunks(
-        qdrant, [make_chunk(i, text) for i, text in enumerate(texts)], StubDense(), StubSparse()
+        qdrant,
+        [make_chunk(i, text) for i, text in enumerate(texts)] + other_scope_editions(),
+        StubDense(),
+        StubSparse(),
     )
     qdrant.close()
 
@@ -181,7 +208,9 @@ def test_cli_reports_hits_and_rate(
     qdrant_path = tmp_path / "qdrant"
     qdrant = open_client(qdrant_path)
     ensure_collection(qdrant, StubDense().dimension())
-    index_chunks(qdrant, [make_chunk(0, ORM_TEXT)], StubDense(), StubSparse())
+    index_chunks(
+        qdrant, [make_chunk(0, ORM_TEXT), *other_scope_editions()], StubDense(), StubSparse()
+    )
     qdrant.close()
 
     gold_file = tmp_path / "smoke.jsonl"
@@ -208,28 +237,59 @@ def test_cli_reports_hits_and_rate(
     assert "q001 MISS" in out
     assert "hit@5: 1/2 (50%)" in out
 
-    # An index holding only another edition stops the run instead of
-    # reporting a false 0/2 against the pinned one.
-    other_path = tmp_path / "other-edition"
-    other = open_client(other_path)
-    ensure_collection(other, StubDense().dimension())
-    last_year = make_chunk(0, ORM_TEXT)
-    last_year = last_year.model_copy(
+
+def last_year_chunk() -> Chunk:
+    chunk = make_chunk(0, ORM_TEXT)
+    return chunk.model_copy(
         update={
             "academic_year": "2024-2025",
-            "chunk_id": last_year.chunk_id.replace("2025-2026", "2024-2025"),
+            "chunk_id": chunk.chunk_id.replace("2025-2026", "2024-2025"),
         }
     )
-    index_chunks(other, [last_year], StubDense(), StubSparse())
-    other.close()
+
+
+@pytest.mark.parametrize(
+    ("indexed", "missing", "present"),
+    [
+        # A false 0/N on every course's questions.
+        pytest.param(
+            [last_year_chunk()],
+            ["B028451:2025-2026", "B024251:2025-2026"],
+            [],
+            id="another-edition-only",
+        ),
+        # A false 0/N on one course's questions, and the other's measured on a
+        # smaller index than the scope's.
+        pytest.param(
+            [make_chunk(0, ORM_TEXT)], ["B024251:2025-2026"], ["B028451:2025-2026"], id="one-course"
+        ),
+    ],
+)
+def test_an_index_missing_an_edition_of_the_scope_stops_the_run(
+    indexed: list[Chunk],
+    missing: list[str],
+    present: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    qdrant_path = tmp_path / "qdrant"
+    qdrant = open_client(qdrant_path)
+    ensure_collection(qdrant, StubDense().dimension())
+    index_chunks(qdrant, indexed, StubDense(), StubSparse())
+    qdrant.close()
+    gold_file = tmp_path / "smoke.jsonl"
+    gold_file.write_text(make_question().model_dump_json() + "\n", encoding="utf-8")
 
     def no_model(*args: object) -> None:
         raise AssertionError("the edition guard must stop the run before any model is built")
 
     monkeypatch.setattr("rag.index.build_dense_encoder", no_model)
     monkeypatch.setattr("rag.index.build_sparse_encoder", no_model)
-    with pytest.raises(SystemExit, match="B028451:2025-2026"):
-        main([str(gold_file), "--qdrant", str(other_path), "--no-rerank"])
+    with pytest.raises(SystemExit) as stopped:
+        main([str(gold_file), "--qdrant", str(qdrant_path), "--no-rerank"])
+    message = str(stopped.value)
+    assert all(edition in message for edition in missing)
+    assert not any(edition in message for edition in present)
 
 
 def test_cli_scores_each_question_against_its_target_collection(
@@ -241,7 +301,9 @@ def test_cli_scores_each_question_against_its_target_collection(
     qdrant_path = tmp_path / "qdrant"
     qdrant = open_client(qdrant_path)
     ensure_collection(qdrant, StubDense().dimension())
-    index_chunks(qdrant, [make_chunk(0, ORM_TEXT)], StubDense(), StubSparse())
+    index_chunks(
+        qdrant, [make_chunk(0, ORM_TEXT), *other_scope_editions()], StubDense(), StubSparse()
+    )
     ensure_collection(qdrant, StubDense().dimension(), collection=WEB_COLLECTION)
     index_chunks(qdrant, [make_web_chunk(1, TASSE_TEXT)], StubDense(), StubSparse(), WEB_COLLECTION)
     qdrant.close()

@@ -294,23 +294,25 @@ def main(argv: list[str] | None = None) -> None:
         logger.warning("--live on opens the filter; --ingest-source %s ignored", args.ingest_source)
 
     client = open_client(args.qdrant)
-    # An index without the pinned edition would score every slides question a
-    # MISS and report a false 0/N; stop and say why, before the ~2.4GB of VRAM
-    # the retrieval stack costs is spent on an index that cannot answer.
-    if any(question.target == COLLECTION for question in questions) and (
-        not client.collection_exists(COLLECTION)
-        or client.count(COLLECTION, count_filter=payload_filter(None, scope=EVAL_SCOPE)).count == 0
-    ):
-        client.close()
-        editions = ", ".join(f"{key.course}:{key.academic_year}" for key in EVAL_SCOPE)
-        parse_runs = " and ".join(
-            f"rag.parse --course {key.course} --academic-year {key.academic_year}"
+    # An index without one of the pinned editions would score that course's
+    # questions a MISS, a false 0/N, and the other course's on a smaller index
+    # than the scope's; stop and say which, before the ~2.4GB of VRAM the
+    # retrieval stack costs is spent.
+    if any(question.target == COLLECTION for question in questions):
+        indexed = client.collection_exists(COLLECTION)
+        missing = [
+            key
             for key in EVAL_SCOPE
-        )
-        raise SystemExit(
-            f"the index holds no slides point of {editions}: rebuild the slides with "
-            f"{parse_runs}, then rag.chunk and rag.index (#96)"
-        )
+            if not indexed
+            or client.count(COLLECTION, count_filter=payload_filter(None, scope=(key,))).count == 0
+        ]
+        if missing:
+            client.close()
+            editions = ", ".join(f"{key.course}:{key.academic_year}" for key in missing)
+            raise SystemExit(
+                f"the index holds no slides point of {editions}: restore the snapshot the "
+                "evaluation reads (docs/architecture.md, Data identity) with rag.snapshot --restore"
+            )
 
     dense = build_dense_encoder(args.dense_model)
     sparse = build_sparse_encoder()
