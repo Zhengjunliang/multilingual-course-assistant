@@ -78,9 +78,13 @@ Every experiment records the following. 🔶 `rag/eval.py` writes the run identi
 
 - **Model identity**: the Hugging Face revision (pinned to a commit: a name such as `Qwen3-8B` is not a fixed artefact) and the quantisation. A quantised 8B and an fp16 8B are **different models**: the size comparison must not mix them across machines, or the size axis and the precision axis get confounded.
 - **Inference configuration**: the vLLM version, the seed and the sampling parameters (temperature, top_p, max_tokens).
-- **Data identity**: the corpus snapshot hash and the parse configuration travel in the chunk payload ([rag-pipeline.md](rag-pipeline.md), section 3.6). M3 evaluates one frozen index, the snapshot `rag.snapshot` took on the laptop at 2026-11-01 20:08 UTC (`data/snapshots/20261101-200800/`), whose manifest holds:
+- **Data identity**: the corpus snapshot hash and the parse configuration travel in the chunk payload ([rag-pipeline.md](rag-pipeline.md), section 3.6). M3 evaluates a frozen index, a snapshot `rag.snapshot` took on the laptop. The runs of 2026-11-02 read the one of 2026-11-01 20:08 UTC (`data/snapshots/20261101-200800/`), whose manifest holds:
   - `slides`: 1248 points, the 31 PPM decks of the entry of 2026-10-30 in [experiment-log.md](experiment-log.md); sha256 `837beb409ad8eac56f53294c5edf27a8c8318f90c8cf71f111bc63214de2fbcf`;
   - `unifi_web`: 29098 crawl points from the two seed crawls of the entry of 2026-08-22, `crawl-20260822-143647` (26047) and `crawl-20260822-164843` (3051), and 16 live points that evaluation does not read (the eval-isolation rule); sha256 `5a459969c372df9666980e63f9e10d8acf83e7dd750cff9e4a2a73661f7fcf26`.
+
+  From FISICA II's run of 2026-12-03 on, a run reads the one of 2026-11-19 13:34 UTC (`data/snapshots/20261119-133451/`), which holds both courses of the evaluation scope (`rag/gold.py`, `EVAL_SCOPE`); its manifest holds:
+  - `slides`: 2669 points, which [experiment-log.md](experiment-log.md), entry of 2026-11-19, section 5, accounts for; sha256 `71889c222cf2162f9b13d644f1b3cdcf3824227c0d96e19a5501475e52882875`;
+  - `unifi_web`: the same 29098 crawl and 16 live points, pair by pair; sha256 `81acf342a911db72953a7bba8fe3815a6f254ea2108a06bb6e9dc52b40db859f`.
 
   The campus index is two crawl runs, so `--snapshot <run_id>`, which narrows retrieval to one run, is not how M3 reads it: an evaluation reads every crawl run, and records the points of each.
 - **Parsing stack version**: `docling` (with `docling-ibm-models`) and `pypdf`, recorded with the corpus numbers, which depend on them ([experiment-log.md](experiment-log.md), entry of 2026-09-14).
