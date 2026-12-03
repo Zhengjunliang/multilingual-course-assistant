@@ -6,6 +6,7 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 | --- | --- | --- | --- | --- |
 | `smoke.jsonl` | `q` | 40 questions, all EN | course questions over the 31 decks, the tuning signal for chunk size, top-k and prompt | drafted by an LLM from the chunks, then checked by hand against the cited page |
 | `control.jsonl` | `k` | 5 questions, EN | a control group against lexical leakage between a question's wording and the indexed text | written directly from the original PDFs, without looking at the chunks |
+| `fisica2.jsonl` | `f` | 30 questions, all IT | the 30 exercises of the five FISICA II written exams of 2026, which stay out of the index; one row per exercise, every part included, scored against the textbook page that teaches its theory | the exam's own text; the reference answers copied by Claude from the official handwritten solutions, recomputed and corrected where those are wrong; one exercise per exam then solved again by Claude from the exam's text alone and compared with the official pages, the author's own sample left out |
 | `campus.jsonl` | `c` | 32 questions: EN 12 · IT 13 · ZH 7 | campus questions, scored by URL | drafted by `rag.golddraft` from pages in the index, checked by Claude row by row, then sampled by URL by the author |
 | `campus-autogrow.jsonl` | `g` | 7 questions | questions whose answer pages are deliberately **not** in the index (form PDFs included), for the automatic-growth acceptance run | drafted by `rag.golddraft` from the outlink graph, checked the same way |
 | `relevance-gate.jsonl` | — | 20 URLs: 10 relevant, 10 irrelevant | the relevance gate's labelled set; not questions (section below) | drafted by an LLM, checked by Claude, sampled by the author |
@@ -19,12 +20,12 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 
 hit@5 scores the first five hits with no relevance cut-off, so the arms with and without the reranker compare; `rag.gold --min-score 0.5` applies the product's cut-off and also prints how many sources each question kept.
 
-The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English only: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`.
+The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English over PPM and Italian over FISICA II: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`.
 
 ## Storage
 
 - **Questions and references**: the `*.jsonl` files here, in git (the questions are original writing).
-- **Reference answers**, which quote slides or web pages: `data/gold/answers/<id>.md`, gitignored and **never** in git.
+- **Reference answers**, which quote slides, web pages or a course's official exam solutions: `data/gold/answers/<id>.md`, gitignored and **never** in git.
 - `rag.golddraft` writes its draft answers into `data/gold/answers/` and numbers its drafts from 1 on every run, so running it again overwrites the reviewed `c` and `g` answers. Point a new run elsewhere with `--answers-dir`.
 
 ## Question format
@@ -37,10 +38,10 @@ One question per line, for example the first row of `smoke.jsonl`:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | A prefix and three digits. One prefix per set: `q` smoke, `k` control, `c` campus, `g` campus-autogrow; ids are unique across all sets, because answers are named by id in one directory (`tests/test_gold.py`) |
-| `locale` | the question's language: `en` in smoke and control; `en`, `it` or `zh` in the campus sets |
+| `id` | A prefix and three digits. One prefix per set: `q` smoke, `k` control, `f` fisica2, `c` campus, `g` campus-autogrow; ids are unique across all sets, because answers are named by id in one directory (`tests/test_gold.py`) |
+| `locale` | the question's language: `en` in smoke and control; `it` in fisica2; `en`, `it` or `zh` in the campus sets |
 | `question` | a student's natural question, not a sentence copied from a slide |
-| `source_file` | the PDF that holds the answer, by its name under `data/corpus/PPM/`; `""` for campus questions |
+| `source_file` | the PDF that holds the answer, by its name under its course's directory in `data/corpus/` (`PPM/`, `FISICA2/`); `""` for campus questions |
 | `page` | the answer's main page (1-based, the same meaning as the chunk payload's `page`); `0` for campus questions |
 | `answer_ref` | the reference answer's path, relative to the repository root (the commands run from there) |
 | `target` | `slides` (the default when absent) or `unifi_web`: the collection the router should choose, and the one the question is scored against — `rag.gold` searches that single collection, so the non-regression gates keep a constant meaning (`rag/gold.py`) |
@@ -80,3 +81,4 @@ One question per line, for example the first row of `smoke.jsonl`:
 3. Vary the style: definitions (what is), comparisons (difference between), procedures (how to) and reading code, each a share.
 4. A reference answer is key points plus source excerpts (easy to grade by hand), not an essay.
 5. One main source per question; when an answer truly spans pages, `page` is the first and the answer file names the others.
+6. A `fisica2.jsonl` question is an exam exercise word for word, every part included, with the formulas that the PDF's text layer moves to the foot of the page put back in place; when a figure carries data the text lacks, one bracketed sentence (`[Figura: …]`) describes it. `page` is the textbook page that teaches the theory of the first part, and the answer file ends with a table of every part's final value and unit (`## Valori finali`), the input of the numeric check of 🔜 M3 `#19`.
