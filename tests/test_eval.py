@@ -123,7 +123,6 @@ def test_run_artifact_records_snapshot_identity(run_dir: Path) -> None:
     }
     assert artefact["index"]["ingest_source"] == "crawl"
     assert artefact["system"] == {
-        # The model `.env` names, which is MICC's vLLM one on a developer's laptop.
         "model": env.llm_model,
         "revision": "abc123",
         "quantisation": "fp16",
