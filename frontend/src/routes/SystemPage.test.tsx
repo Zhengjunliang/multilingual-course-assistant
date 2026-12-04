@@ -16,7 +16,7 @@ import type { Account } from "@/api/account";
 import type { ActivityEntry, Snapshot } from "@/api/system";
 import { SessionContext } from "@/auth/SessionProvider";
 import { REOPEN_MS } from "@/features/system/useActivity";
-import { mount } from "@/test/mount";
+import { type Mounted, mount } from "@/test/mount";
 import { codedRefusal } from "@/test/refusal";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import SystemPage from "./SystemPage";
@@ -132,7 +132,11 @@ beforeEach(() => {
   });
 });
 
+const pages: Mounted[] = [];
+
 afterEach(() => {
+  // A page left mounted keeps its feed reading after the environment is torn down.
+  for (const page of pages.splice(0)) page.unmount();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
@@ -170,6 +174,7 @@ async function open(reader: Account = ADMIN) {
       </SessionContext>
     </ThemeProvider>,
   );
+  pages.push(mounted);
   await settle();
   return mounted;
 }
