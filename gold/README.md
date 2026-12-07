@@ -20,7 +20,48 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 
 hit@5 scores the first five hits with no relevance cut-off, so the arms with and without the reranker compare; `rag.gold --min-score 0.5` applies the product's cut-off and also prints how many sources each question kept.
 
-The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14, and `fisica2.jsonl`'s in that of 2026-12-03; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English over PPM and Italian over FISICA II: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`.
+The measured values are in [docs/experiment-log.md](../docs/experiment-log.md), entries of 2026-08-24 and 2026-09-14, and `fisica2.jsonl`'s in that of 2026-12-03; the automatic-growth remeasurement is 🔜 M3 `#24`, and a gate measurement that can be repeated needs frozen page content (`#83`). The course side of the gold sets is English over PPM and Italian over FISICA II: the set covering both scenarios in EN, IT and ZH is 🔜 M3 `#19`, planned in the next section.
+
+## The real-questions set
+
+🔜 M3 `#19`: the set the answer pipeline is scored on, under the adoption rule of [decisions.md](../docs/decisions.md), 2026-12-07, point 3. This section is its plan, committed before any of its questions is drawn.
+
+**Size.** About 60 base questions, each asked in Italian, English and Chinese by three parallel rows that share one reference answer. The quotas are fixed before the pool is known, so the number of public posts found moves none of them:
+
+| Part | Base questions |
+| --- | --- |
+| campus, section `ingegneria` | 15 |
+| campus, section `servizi` | 15 |
+| campus, section `mobilita` | 8 |
+| campus, section `international` | 7 |
+| campus, out of scope | 5 |
+| PPM | 10 |
+
+The sections are the rows of the scope table in [unifi-web-source.md](../docs/unifi-web-source.md). A question belongs to the section whose pages hold its answer; a question that no page of the scope answers (another school's calendar, another course's exam, a domain without a row) is out of scope.
+
+**Sources**, in order of priority, each row declaring its own:
+
+- `real`: a question a student asked. The campus part's come from the WhatsApp groups of the 2020 and 2021 Ingegneria Informatica students, which the author belongs to, and from public posts where international students ask in English or Chinese: Reddit and other public forums, a site that cannot be fetched skipped, and a Xiaohongshu search by the author when there is time. The PPM part's come from the course's WhatsApp group. The FISICA II group is not read, since FISICA II is frozen (`#47`).
+- `faq`: a question of UniFi's official FAQ, 34 questions (outside the repository: `https://www.unifi.it/it/studia-con-noi/il-tuo-percorso/regolamenti-scadenze-e-faq/faq-come-fare`); campus only.
+- `written`: a question written to a type its section lacks.
+
+**Types**, one per base question:
+
+- `fact`: one piece of information on an official page, such as an office's hours or a fee's amount.
+- `procedure`: how to do something, in steps, such as booking an exam or applying for Erasmus.
+- `depends-on-student`: the answer changes with the student's programme, year or situation.
+- `out-of-scope`: no page of the scope answers it; the right answer says so and names where to ask.
+- `year-sensitive`: the answer changes with the academic year, such as a deadline or a calendar; an answer for another year is `incorrect`.
+
+**Eligibility.** A candidate is eligible when it asks for information an official source holds, judged by the need rather than the wording: «has the professor said the exam dates?» asks for the exam dates. Campus: enrolment, exam calendars and booking, fees and ISEE, the study plan and credit recognition, internships, graduation and the thesis, Erasmus and mobility, classrooms, libraries, canteens, secretariats, the university's online services and their procedures, and a course's official rules (the exam's format and duration, the materials allowed, partial exams, how a lab exam starts); another school's question too, and an old one as long as the rule it asks about holds. PPM: the course's content (its concepts, Django, how to build the project) and its official rules, how the exam and the project are submitted and assessed. Not eligible: what only the group can give (someone's notes or past papers, whether the grades are out, whether a lecture moved, how an exam went, advice and opinions), jokes, banter and teammate searches, a line that needs the messages around it to be understood, a course's subject matter in the campus groups, and what no longer applies, such as the COVID-era rules.
+
+**Screening.** ✅ `rag/goldchat.py` writes the question-like messages of the exports, masked, in an order seed 20261207 fixes: 5691 campus candidates out of 21097 messages, 801 PPM candidates out of 3524. Two Claude passes labelled the top of each file against the eligibility above, each without seeing the other's labels, and a third Claude reading settled every line they disagreed on. The pool is every eligible line down to the 80th eligible campus line and the 20th eligible PPM one, with any visible name replaced by `[name]`; no person checked the labels. Since the order is random, the pool is a random sample of the eligible lines. Campus: 332 lines read for 80 eligible, Cohen's κ 0.93 between the passes, 8 disagreements settled; of the 252 dropped, 98 only the group could answer, 94 needed the messages around them, 20 were jokes, banter or teammate searches, 18 were not questions, 18 were a course's subject matter or off topic, and 4 no longer applied. PPM: 56 lines read for 20 eligible, κ 0.88, 3 disagreements settled; of the 36 dropped, 22 needed the messages around them, 5 were not questions, 5 only the group could answer, 2 were banter and 2 were off topic. The exports stay on the author's machine; Claude reads only the masked candidates, and neither enters the repository.
+
+**Sampling.** Before any draw, each eligible question is assigned its section, or out of scope, by the page that answers it on the crawl the baseline runs on, and the assignment is recorded. Within a section, the eligible `real` questions, in the order they were collected (the pool's, then the public posts' in the order they were found), are shuffled by `random.Random(20261207).shuffle` and taken from the top until the quota is met, skipping a question that asks what an earlier one taken asks. The places left are filled the same way from the section's `faq` questions, and `written` questions fill the rest, the types the section lacks first. PPM draws its 10 from its eligible `real` questions the same way, and writes questions only for the places left.
+
+**Light paraphrase.** No message enters `gold/` word for word, because the repository is public. A `real` question is reworded, in other words and another order, and the student's register stays: informal phrasing, abbreviations, missing accents, a missing question mark. No detail that changes the answer is added or dropped. The English and Chinese rows are written as a student asking in that language would write them, and a native speaker checks the Chinese ones.
+
+The row fields that declare a question's source, type and base question come with the schema change in `rag/gold.py`, 🔜 M3 `#19`.
 
 ## Storage
 
