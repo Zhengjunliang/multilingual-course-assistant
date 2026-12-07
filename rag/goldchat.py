@@ -1,19 +1,23 @@
-"""Candidate gold questions from a WhatsApp group export.
+"""Candidate gold questions from WhatsApp group exports.
 
-The real questions of the gold sets come from a students' group chat. The
-export stays on the author's machine: this module reads it where it lies and
-writes beside it one candidate per line, the message's year and month, a tab,
-and its text with personal data masked. Sender names are never written. The
-author deletes the lines that are not questions for the assistant, and only
-that file is shared. No model runs here, so the rule can be stated exactly.
+The real questions of the gold sets come from students' group chats. The
+exports stay on the author's machine: this module reads them where they lie
+and writes one candidate per line, the message's year and month, a tab, and
+its text with personal data masked. Sender names are never written. The
+candidates of several exports are merged, each text kept once, and written in
+a random order fixed by the seed: the author reads from the top, deletes the
+lines that are not questions for the assistant and stops once enough remain,
+which samples the eligible questions at random. Only that file is shared. No
+model runs here, so the rule can be stated exactly.
 
-    uv run python -m rag.goldchat "C:/Users/<you>/Downloads/<group>.txt"
+    uv run python -m rag.goldchat "C:/Users/<you>/Downloads/<group>.txt" --out <file>
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import random
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -28,6 +32,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SEED = 20261207
 MIN_CHARS = 12
 MAX_CHARS = 600
 
@@ -158,23 +163,31 @@ def candidates(messages: Iterable[ChatMessage]) -> list[ChatMessage]:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("export", type=Path, help="the WhatsApp export (.txt)")
+    parser.add_argument("exports", type=Path, nargs="+", help="WhatsApp exports (.txt)")
     parser.add_argument(
-        "--out", type=Path, help="the candidates file; by default beside the export"
+        "--out", type=Path, help="the candidates file; by default beside the first export"
     )
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="fixes the line order")
     args = parser.parse_args(argv)
 
-    out: Path = args.out or args.export.with_name(f"{args.export.stem}-candidates.txt")
-    for path in (args.export, out):
+    first: Path = args.exports[0]
+    out: Path = args.out or first.with_name(f"{first.stem}-candidates.txt")
+    for path in (*args.exports, out):
         if path.resolve().is_relative_to(REPO_ROOT):
-            parser.error(f"{path} is inside the repository: the chat stays outside it")
+            parser.error(f"{path} is inside the repository: the chats stay outside it")
 
     configure_cli_logging()
-    text = args.export.read_text(encoding="utf-8-sig")
-    messages = parse_export(text)
-    if not messages:
-        parser.error(f"no line reads as a WhatsApp message; the file starts {text[:30]!r}")
+    messages: list[ChatMessage] = []
+    for export in args.exports:
+        text = export.read_text(encoding="utf-8-sig")
+        parsed = parse_export(text)
+        if not parsed:
+            parser.error(
+                f"no line of {export.name} reads as a WhatsApp message; it starts {text[:30]!r}"
+            )
+        messages.extend(parsed)
     kept = candidates(messages)
+    random.Random(args.seed).shuffle(kept)  # noqa: S311 — reproducible sampling, not cryptography
     out.write_text("".join(f"{m.year_month}\t{m.text}\n" for m in kept), encoding="utf-8")
     logger.info("%d messages, %d candidate questions written to %s", len(messages), len(kept), out)
 

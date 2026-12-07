@@ -118,7 +118,7 @@ Course PDFs go in `data/corpus/<course>/` (gitignored). These commands are the e
 | `gold` | retrieval hit@k over a gold set, or the router's report with `--routing` | `gold\smoke.jsonl` · `gold\campus.jsonl --routing` |
 | `eval` | the M3 evaluation, in two steps ([architecture.md](architecture.md), row "Evaluation"): `generate` ranks and answers a gold set's questions, freezes the answers in `data\eval\<run_id>\answers.jsonl` and writes `eval\<run_id>.json`; `judge` scores the frozen answers with RAGAS through the `JUDGE_*` endpoint and adds them to it | `generate gold\smoke.jsonl --index-snapshot data\snapshots\<time>` · `judge --run-id <run_id>` |
 | `golddraft` | draft campus gold questions from the crawled pages, for review; see [gold/README.md](../gold/README.md) before running it again | `data\webchunks --out data\golddraft` |
-| `goldchat` | candidate gold questions from a WhatsApp group export, personal data masked, written beside the export; refuses any path inside the repository, and runs no model | `"C:\Users\<you>\Downloads\<group>.txt"` |
+| `goldchat` | candidate gold questions from WhatsApp group exports, merged, personal data masked, in a random order its seed fixes; refuses any path inside the repository, and runs no model | `"C:\Users\<you>\Downloads\<group>.txt" --out "C:\Users\<you>\Downloads\candidates.txt"` |
 | `crawl` | snapshot the campus website (robots honoured, 1 req/s, ≤ 500 pages; run by the user) | `--out data\webcorpus` |
 | `webparse` | parse a crawl snapshot into chunkable artefact pairs | `data\webcorpus\<run_id>` |
 | `live` | fetch one URL, gate it, grow the shared index; `--rollback <run_id>` undoes a run, `--measure-gate` scores the gate | `<url>` |
