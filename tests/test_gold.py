@@ -27,6 +27,7 @@ from rag.gold import (
     missing_answer_refs,
     routing_report,
 )
+from rag.goldchat import find_personal_data
 from rag.index import WEB_COLLECTION, ensure_collection, index_chunks, open_client
 from rag.search import Hit
 
@@ -162,6 +163,18 @@ def test_each_gold_set_keeps_its_own_id_prefix_and_answer_files() -> None:
     refs = [row["answer_ref"] for rows in sets.values() for row in rows]
     assert len(ids) == len(set(ids))
     assert len(refs) == len(set(refs))
+
+
+def test_no_gold_question_carries_personal_data() -> None:
+    """The repository is public and real questions come from a students' chat:
+    the rule that masks the chat's candidates is the one checked here."""
+    flagged = {
+        str(row["id"]): found
+        for rows in committed_question_sets().values()
+        for row in rows
+        if (found := find_personal_data(str(row["question"])))
+    }
+    assert flagged == {}
 
 
 def test_cli_min_score_reports_how_many_sources_each_question_kept(
