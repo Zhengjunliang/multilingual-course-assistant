@@ -39,7 +39,7 @@ MAX_CHARS = 600
 _INVISIBLE = re.compile("[\u200e\u200f\u202a-\u202e\ufeff]")
 _HEADER = re.compile(
     r"^\[?(?P<date>\d{1,4}[./-]\d{1,2}[./-]\d{1,4}),?\s+"
-    r"(?:上午|下午)?\s*\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*[AaPp]\.?\s?[Mm]\.?)?"
+    r"(?:午夜|凌晨|早上|上午|中午|下午|晚上)?\s*\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*[AaPp]\.?\s?[Mm]\.?)?"
     r"\]?\s*(?:-\s)?"
 )
 _TRAILING_MARKERS = re.compile(r"(?:\s*<[^<>]*>)+\s*$")
