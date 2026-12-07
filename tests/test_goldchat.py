@@ -53,6 +53,15 @@ def test_both_phones_export_formats_open_a_message() -> None:
     ]
 
 
+@pytest.mark.parametrize("period", ["午夜", "凌晨", "早上", "上午", "中午", "下午", "晚上"])
+def test_every_chinese_day_period_opens_a_message(period: str) -> None:
+    export = (
+        "2022/11/23 上午9:00 - Marco Rossi: prima domanda?\n"
+        f"2022/11/23 {period}7:56 - Giulia Bianchi: seconda domanda?"
+    )
+    assert [m.text for m in parse_export(export)] == ["prima domanda?", "seconda domanda?"]
+
+
 @pytest.mark.parametrize(
     ("date", "expected"),
     [
