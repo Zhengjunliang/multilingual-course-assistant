@@ -133,11 +133,27 @@ def test_the_candidates_file_holds_month_and_text_and_no_sender(tmp_path: Path) 
     export.write_text(EXPORT, encoding="utf-8")
     main([str(export)])
     written = (tmp_path / "chat-candidates.txt").read_text(encoding="utf-8")
-    assert (
-        written.splitlines()[0] == "2025-11\traga qualcuno sa quando escono le date degli appelli"
-    )
+    assert len(written.splitlines()) == 4
+    assert "2025-11\traga qualcuno sa quando escono le date degli appelli" in written.splitlines()
     for leak in ("Giulia", "Bianchi", "Wang", "333 123 4567", "0986499", "segreteria@"):
         assert leak not in written
+
+
+def test_several_exports_merge_once_each_in_an_order_the_seed_fixes(tmp_path: Path) -> None:
+    first, second = tmp_path / "a.txt", tmp_path / "b.txt"
+    first.write_text(EXPORT, encoding="utf-8")
+    second.write_text(
+        "01/03/24, 11:00 - Sara: Come si cambia il piano di studio??\n"
+        "01/03/24, 11:05 - Sara: Quando apre la mensa di Novoli?\n",
+        encoding="utf-8",
+    )
+    runs = []
+    for out in (tmp_path / "one.txt", tmp_path / "two.txt"):
+        main([str(first), str(second), "--out", str(out), "--seed", "7"])
+        runs.append(out.read_text(encoding="utf-8").splitlines())
+    assert runs[0] == runs[1]
+    assert len(runs[0]) == 5
+    assert "2024-03\tQuando apre la mensa di Novoli?" in runs[0]
 
 
 def test_neither_the_chat_nor_its_candidates_may_sit_in_the_repository(tmp_path: Path) -> None:
