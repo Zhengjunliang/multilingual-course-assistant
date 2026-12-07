@@ -5,10 +5,11 @@ exports stay on the author's machine: this module reads them where they lie
 and writes one candidate per line, the message's year and month, a tab, and
 its text with personal data masked. Sender names are never written. The
 candidates of several exports are merged, each text kept once, and written in
-a random order fixed by the seed: the author reads from the top, deletes the
-lines that are not questions for the assistant and stops once enough remain,
-which samples the eligible questions at random. Only that file is shared. No
-model runs here, so the rule can be stated exactly.
+a random order fixed by the seed: read from the top against written criteria
+and cut once enough eligible lines are kept, the file yields a random sample
+of the eligible questions (`gold/README.md`, section "The real-questions
+set"). The exports themselves are never shared. No model runs here, so the
+rule can be stated exactly.
 
     uv run python -m rag.goldchat "C:/Users/<you>/Downloads/<group>.txt" --out <file>
 """
