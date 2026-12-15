@@ -80,13 +80,20 @@ class ScopeRule(BaseModel):
     section: str
     host: str
     path_prefix: str = "/"
+    # Path prefixes under the row that hold no page of their own: a crawl that
+    # followed them would never drain.
+    excluded: tuple[str, ...] = ()
 
 
 # Seed sections, kept in sync with the table in docs/unifi-web-source.md.
 # Each path_prefix must be a real page: it doubles as the link-BFS seed URL
 # (calibrated against the live site).
 DEFAULT_SCOPE = (
-    ScopeRule(section="ingegneria", host="www.ingegneria.unifi.it"),
+    ScopeRule(
+        section="ingegneria",
+        host="www.ingegneria.unifi.it",
+        excluded=("/index.php/", "/stat/"),
+    ),
     ScopeRule(section="servizi", host="www.unifi.it", path_prefix="/it/studia-con-noi"),
     ScopeRule(section="mobilita", host="www.unifi.it", path_prefix="/it/ateneo/nel-mondo"),
     ScopeRule(section="international", host="www.unifi.it", path_prefix="/en/"),
@@ -194,7 +201,11 @@ def rule_for(url: str, rules: Sequence[ScopeRule]) -> ScopeRule | None:
         return None
     site = _site(parts.hostname)
     for rule in rules:
-        if site == _site(rule.host) and parts.path.startswith(rule.path_prefix):
+        if (
+            site == _site(rule.host)
+            and parts.path.startswith(rule.path_prefix)
+            and not parts.path.startswith(rule.excluded)
+        ):
             return rule
     return None
 

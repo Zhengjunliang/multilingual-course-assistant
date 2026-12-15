@@ -30,6 +30,7 @@ from rag.crawl import (
 )
 
 RULES = (ScopeRule(section="ingegneria", host="ingegneria.unifi.it"),)
+WALLED = (ScopeRule(section="ingegneria", host="ingegneria.unifi.it", excluded=("/index.php/",)),)
 
 SITEMAP = """<?xml version="1.0"?>
 <urlset><url><loc>https://ingegneria.unifi.it/vp-185-per-laurearsi.html</loc></url>
@@ -84,6 +85,8 @@ def test_rule_for_matches_host_and_prefix() -> None:
     assert rule_for("https://phdday.ingegneria.unifi.it/", RULES) is None
     assert rule_for("https://elsewhere.example.org/x", RULES) is None
     assert rule_for("mailto:segreteria@unifi.it", RULES) is None
+    assert rule_for("https://ingegneria.unifi.it/index.php/it/stat/vp-1.html", WALLED) is None
+    assert rule_for("https://ingegneria.unifi.it/index.php?pageid=1", WALLED) is not None
 
 
 def test_sitemap_parse_is_lenient() -> None:
@@ -284,6 +287,25 @@ def test_a_site_that_redirects_to_its_www_twin_is_stored_under_the_table_host(
         f"{base}/modulo_tesi.pdf",
     }
     assert all(urlsplit(url).hostname == "ingegneria.unifi.it" for url in fetcher.requested)
+
+
+def test_a_path_its_row_excludes_is_never_fetched_and_stays_in_the_outlink_graph(
+    tmp_path: Path,
+) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    copy = f"{base}/index.php/it/stat/vp-1-home.html"
+    pages[f"{base}/vp-1-home.html"] = page(
+        f"{base}/vp-1-home.html", f'<html><a href="{copy}">Home</a></html>'.encode()
+    )
+    pages[copy] = page(copy, b'<html><a href="stat/vp-1-home.html">Home</a></html>')
+    fetcher = StubFetcher(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=WALLED, interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    assert all("/index.php/" not in url for url in fetcher.requested)
+    assert manifest["unvisited"] == 0
+    home = latest_by_url(read_registry(tmp_path / "registry.jsonl"))[f"{base}/vp-1-home.html"]
+    assert [outlink.url for outlink in home.outlinks] == [copy]
 
 
 def test_every_host_of_the_table_is_crawled(tmp_path: Path) -> None:
