@@ -195,6 +195,64 @@ def test_extensionless_binary_content_type_is_skipped(tmp_path: Path) -> None:
     assert all(entry["url"] != url for entry in manifest["pages"])  # ...but never stored
 
 
+def test_a_redirect_out_of_scope_is_not_stored_and_its_links_are_not_followed(
+    tmp_path: Path,
+) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    alias = f"{base}/cercachi-per-1.html"
+    pages[f"{base}/vp-1-home.html"] = page(
+        f"{base}/vp-1-home.html", b'<html><a href="/cercachi-per-1.html">Chi</a></html>'
+    )
+    pages[alias] = page(
+        "https://cercachi.unifi.it/cercachi-per-1.html", b'<html><a href="a31.html">x</a></html>'
+    )
+    fetcher = StubFetcher(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    stored = {entry["url"] for entry in manifest["pages"]}
+    assert alias in fetcher.requested
+    assert all("cercachi" not in url for url in stored)
+    assert all("a31" not in url for url in fetcher.requested)
+
+
+def test_aliases_redirecting_to_one_page_store_it_once_under_its_own_url(
+    tmp_path: Path,
+) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    target = f"{base}/vp-9-target.html"
+    pages[f"{base}/vp-1-home.html"] = page(
+        f"{base}/vp-1-home.html",
+        b'<html><a href="/old-a.html">A</a><a href="/old-b.html">B</a></html>',
+    )
+    pages[f"{base}/old-a.html"] = page(target, b"<html>target</html>")
+    pages[f"{base}/old-b.html"] = page(target, b"<html>target</html>")
+    snapshot = crawl(StubFetcher(pages), tmp_path, rules=RULES, throttle=instant())
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    stored = [entry["url"] for entry in manifest["pages"]]
+    assert stored.count(target) == 1
+    assert f"{base}/old-a.html" not in stored
+    assert f"{base}/old-b.html" not in stored
+
+
+def test_an_in_scope_http_link_is_crawled_once_as_https(tmp_path: Path) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    http_twin = "http://ingegneria.unifi.it/vp-185-per-laurearsi.html"
+    pages[f"{base}/vp-1-home.html"] = page(
+        f"{base}/vp-1-home.html", f'<html><a href="{http_twin}">Laurearsi</a></html>'.encode()
+    )
+    fetcher = StubFetcher(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    https_twin = f"{base}/vp-185-per-laurearsi.html"
+    assert http_twin not in fetcher.requested
+    assert [entry["url"] for entry in manifest["pages"]].count(https_twin) == 1
+    home = latest_by_url(read_registry(tmp_path / "registry.jsonl"))[f"{base}/vp-1-home.html"]
+    assert [outlink.url for outlink in home.outlinks] == [https_twin]
+
+
 def test_rules_for_sections_subsets_the_table_and_rejects_typos() -> None:
     subset = rules_for_sections(["servizi", "international"])
     assert {rule.section for rule in subset} == {"servizi", "international"}
