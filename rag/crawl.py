@@ -82,7 +82,7 @@ class ScopeRule(BaseModel):
 # Each path_prefix must be a real page: it doubles as the link-BFS seed URL
 # (calibrated against the live site).
 DEFAULT_SCOPE = (
-    ScopeRule(section="ingegneria", host="ingegneria.unifi.it"),
+    ScopeRule(section="ingegneria", host="www.ingegneria.unifi.it"),
     ScopeRule(section="servizi", host="www.unifi.it", path_prefix="/it/studia-con-noi"),
     ScopeRule(section="mobilita", host="www.unifi.it", path_prefix="/it/ateneo/nel-mondo"),
     ScopeRule(section="international", host="www.unifi.it", path_prefix="/en/"),
@@ -179,25 +179,32 @@ def supported_content(url: str, content_type: str) -> bool:
     return not (content_type.startswith("application/") and "html" not in content_type)
 
 
+def _site(host: str | None) -> str:
+    return (host or "").removeprefix("www.")
+
+
 def rule_for(url: str, rules: Sequence[ScopeRule]) -> ScopeRule | None:
+    """A host and its `www.` twin are one site: either spelling is in scope."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         return None
+    site = _site(parts.hostname)
     for rule in rules:
-        if parts.hostname == rule.host and parts.path.startswith(rule.path_prefix):
+        if site == _site(rule.host) and parts.path.startswith(rule.path_prefix):
             return rule
     return None
 
 
-def in_scope_https(url: str, rules: Sequence[ScopeRule]) -> str:
-    """Every host of the scope table serves https, so an in-scope `http://` URL
-    names the same page as its `https://` twin: folding it keeps one URL per
-    page, where pages that hard-code `http://` links would otherwise make the
-    whole site crawl twice."""
-    parts = urlsplit(url)
-    if parts.scheme == "http" and rule_for(url, rules) is not None:
-        return urlunsplit(parts._replace(scheme="https"))
-    return url
+def as_in_table(url: str, rules: Sequence[ScopeRule]) -> str:
+    """An in-scope URL in its one spelling, `https://` and the host as its row
+    writes it; any other URL unchanged. The scope table's sites serve https and
+    redirect one of the two host spellings to the other, so every spelling
+    names the same page: folding them keeps one URL per page, where pages that
+    hard-code another spelling would otherwise make the whole site crawl twice."""
+    rule = rule_for(url, rules)
+    if rule is None:
+        return url
+    return urlunsplit(urlsplit(url)._replace(scheme="https", netloc=rule.host))
 
 
 class _LinkParser(HTMLParser):
@@ -352,7 +359,7 @@ class _Run:
         self.pages: list[dict[str, object]] = []
 
     def enqueue(self, url: str, referrer: str | None) -> None:
-        """`url` is in scope, so its host has a queue."""
+        """`url` is in scope and spelled as its row spells it, so its host has a queue."""
         if url not in self.seen:
             self.seen.add(url)
             self.queues[urlsplit(url).hostname or ""].append((url, referrer))
@@ -362,7 +369,7 @@ class _Run:
 
     def land(self, url: str, referrer: str | None, reply: Response) -> None:
         """Store one 200 reply under the URL its redirects landed on."""
-        final = in_scope_https(reply.url, self.rules)
+        final = as_in_table(reply.url, self.rules)
         rule = rule_for(final, self.rules)
         if rule is None:
             logger.info("%s: redirected out of scope to %s, skipping", url, final)
@@ -387,7 +394,7 @@ class _Run:
             html = reply.body.decode("utf-8", errors="replace")
             linked: set[str] = set()
             for href, text in extract_links(final, html):
-                link = in_scope_https(href, self.rules)
+                link = as_in_table(href, self.rules)
                 if link == final or link in linked:
                     continue
                 linked.add(link)
@@ -456,7 +463,7 @@ def crawl(
                 if reply.status != 200:
                     continue
                 for listed in sitemap_urls(reply.body.decode("utf-8", errors="replace")):
-                    url = in_scope_https(listed, rules)
+                    url = as_in_table(listed, rules)
                     if rule_for(url, rules) and not url.lower().endswith(SKIPPED_EXTENSIONS):
                         run.enqueue(url, None)
         # The link-BFS fallback seed when sitemaps are missing.
