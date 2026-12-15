@@ -14,6 +14,7 @@ import pytest
 from rag.crawl import (
     DEFAULT_SCOPE,
     MAX_IN_FLIGHT_PER_HOST,
+    RETRIES,
     Outlink,
     RegistryEntry,
     Response,
@@ -303,6 +304,55 @@ def test_every_host_of_the_table_is_crawled(tmp_path: Path) -> None:
     stored = {entry["url"] for entry in manifest["pages"]}
     assert f"{www}/it/studia-con-noi/tasse" in stored
     assert "https://ingegneria.unifi.it/vp-185-per-laurearsi.html" in stored
+    assert manifest["unvisited"] == 0
+
+
+class FailsFirst(StubFetcher):
+    """Answers the first request for one URL with an exception or an HTTP
+    status, and serves its page from the second request on."""
+
+    def __init__(self, pages: dict[str, Response], url: str, first: Exception | int) -> None:
+        super().__init__(pages)
+        self._url = url
+        self._first = first
+
+    def get(self, url: str) -> Response:
+        if url != self._url or url in self.requested:
+            return super().get(url)
+        self.requested.append(url)
+        if isinstance(self._first, Exception):
+            raise self._first
+        return Response(url=url, status=self._first, content_type="text/html", body=b"")
+
+
+@pytest.mark.parametrize("first", [ConnectionError("reset"), 503], ids=["no reply", "HTTP 503"])
+def test_a_fetch_that_fails_once_is_tried_again_and_stored(
+    tmp_path: Path, first: Exception | int
+) -> None:
+    url = "https://ingegneria.unifi.it/vp-1-home.html"
+    fetcher = FailsFirst(site(), url, first)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    assert url in {entry["url"] for entry in manifest["pages"]}
+    assert fetcher.requested.count(url) == 2
+    assert url not in manifest["failed"]
+
+
+def test_a_fetch_that_keeps_failing_is_given_up_and_named_in_the_manifest(tmp_path: Path) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    dead = f"{base}/vp-1-home.html"
+    del pages[dead]
+    gone = f"{base}/modulo_tesi.pdf"
+    pages[gone] = Response(url=gone, status=404, content_type="text/html", body=b"")
+    fetcher = StubFetcher(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    assert fetcher.requested.count(dead) == 1 + RETRIES
+    assert dead in manifest["failed"]
+    assert fetcher.requested.count(gone) == 1  # a missing page is not a failed fetch
+    assert gone not in manifest["failed"]
+    assert f"{base}/vp-185-per-laurearsi.html" in {entry["url"] for entry in manifest["pages"]}
     assert manifest["unvisited"] == 0
 
 
