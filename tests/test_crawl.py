@@ -3,17 +3,21 @@ disallow, the page cap, the attachment size cap and scope filtering must all
 hold against an in-memory fetcher — no test ever touches the network."""
 
 import json
+import threading
+import time
+from itertools import pairwise
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
 from rag.crawl import (
     DEFAULT_SCOPE,
+    MAX_IN_FLIGHT_PER_HOST,
     Outlink,
     RegistryEntry,
     Response,
     ScopeRule,
-    Throttle,
     append_registry,
     crawl,
     extract_links,
@@ -73,10 +77,6 @@ def site(robots: str = "User-agent: *\nAllow: /\n") -> dict[str, Response]:
     }
 
 
-def instant() -> Throttle:
-    return Throttle(interval=0.0)
-
-
 def test_rule_for_matches_host_and_prefix() -> None:
     assert rule_for("https://ingegneria.unifi.it/vp-1.html", RULES) is not None
     assert rule_for("https://elsewhere.example.org/x", RULES) is None
@@ -112,7 +112,7 @@ def test_extract_links_absolutizes_and_drops_fragments() -> None:
 
 def test_crawl_stays_in_scope_and_downloads_pdf_attachments(tmp_path: Path) -> None:
     fetcher = StubFetcher(site())
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
 
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     fetched = {entry["url"] for entry in manifest["pages"]}
@@ -138,7 +138,7 @@ def test_crawl_stays_in_scope_and_downloads_pdf_attachments(tmp_path: Path) -> N
 
 def test_crawl_honors_robots_disallow(tmp_path: Path) -> None:
     fetcher = StubFetcher(site(robots="User-agent: *\nDisallow: /vp-185-per-laurearsi.html\n"))
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     fetched = {entry["url"] for entry in manifest["pages"]}
     assert "https://ingegneria.unifi.it/vp-185-per-laurearsi.html" not in fetched
@@ -148,7 +148,7 @@ def test_crawl_honors_robots_disallow(tmp_path: Path) -> None:
 def test_crawl_stops_hard_at_the_page_cap(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     fetcher = StubFetcher(site())
     with caplog.at_level("WARNING"):
-        snapshot = crawl(fetcher, tmp_path, rules=RULES, max_pages=1, throttle=instant())
+        snapshot = crawl(fetcher, tmp_path, rules=RULES, max_pages=1, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     assert len(manifest["pages"]) == 1
     assert manifest["unvisited"] > 0
@@ -162,14 +162,14 @@ def test_oversized_attachment_is_skipped(tmp_path: Path) -> None:
         url=url, status=200, content_type="application/pdf", body=b"x" * (20 * 1024 * 1024 + 1)
     )
     fetcher = StubFetcher(pages)
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     assert all(entry["url"] != url for entry in manifest["pages"])
 
 
 def test_office_links_are_recorded_as_outlinks_but_never_fetched(tmp_path: Path) -> None:
     fetcher = StubFetcher(site())
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     assert all(not url.lower().endswith((".xlsx", ".rtf")) for url in fetcher.requested)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     page_entry = latest_by_url(read_registry(tmp_path / "registry.jsonl"))[
@@ -189,7 +189,7 @@ def test_extensionless_binary_content_type_is_skipped(tmp_path: Path) -> None:
     )
     pages[url] = page(url, b"PK\x03\x04 fake xlsx", "application/vnd.ms-excel")
     fetcher = StubFetcher(pages)
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     assert url in fetcher.requested  # no extension to filter on, so it was fetched...
     assert all(entry["url"] != url for entry in manifest["pages"])  # ...but never stored
@@ -208,7 +208,7 @@ def test_a_redirect_out_of_scope_is_not_stored_and_its_links_are_not_followed(
         "https://cercachi.unifi.it/cercachi-per-1.html", b'<html><a href="a31.html">x</a></html>'
     )
     fetcher = StubFetcher(pages)
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     stored = {entry["url"] for entry in manifest["pages"]}
     assert alias in fetcher.requested
@@ -228,7 +228,7 @@ def test_aliases_redirecting_to_one_page_store_it_once_under_its_own_url(
     )
     pages[f"{base}/old-a.html"] = page(target, b"<html>target</html>")
     pages[f"{base}/old-b.html"] = page(target, b"<html>target</html>")
-    snapshot = crawl(StubFetcher(pages), tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(StubFetcher(pages), tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     stored = [entry["url"] for entry in manifest["pages"]]
     assert stored.count(target) == 1
@@ -244,13 +244,87 @@ def test_an_in_scope_http_link_is_crawled_once_as_https(tmp_path: Path) -> None:
         f"{base}/vp-1-home.html", f'<html><a href="{http_twin}">Laurearsi</a></html>'.encode()
     )
     fetcher = StubFetcher(pages)
-    snapshot = crawl(fetcher, tmp_path, rules=RULES, throttle=instant())
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     https_twin = f"{base}/vp-185-per-laurearsi.html"
     assert http_twin not in fetcher.requested
     assert [entry["url"] for entry in manifest["pages"]].count(https_twin) == 1
     home = latest_by_url(read_registry(tmp_path / "registry.jsonl"))[f"{base}/vp-1-home.html"]
     assert [outlink.url for outlink in home.outlinks] == [https_twin]
+
+
+def test_every_host_of_the_table_is_crawled(tmp_path: Path) -> None:
+    pages = site()
+    www = "https://www.unifi.it"
+    pages[f"{www}/robots.txt"] = page(
+        f"{www}/robots.txt", b"User-agent: *\nAllow: /\n", "text/plain"
+    )
+    pages[f"{www}/it/studia-con-noi"] = page(
+        f"{www}/it/studia-con-noi", b'<html><a href="/it/studia-con-noi/tasse">Tasse</a></html>'
+    )
+    pages[f"{www}/it/studia-con-noi/tasse"] = page(
+        f"{www}/it/studia-con-noi/tasse", b"<html>tasse</html>"
+    )
+    servizi = ScopeRule(section="servizi", host="www.unifi.it", path_prefix="/it/studia-con-noi")
+    snapshot = crawl(StubFetcher(pages), tmp_path, rules=(*RULES, servizi), interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    stored = {entry["url"] for entry in manifest["pages"]}
+    assert f"{www}/it/studia-con-noi/tasse" in stored
+    assert "https://ingegneria.unifi.it/vp-185-per-laurearsi.html" in stored
+    assert manifest["unvisited"] == 0
+
+
+class ConcurrencyProbe(StubFetcher):
+    """Holds every fetch briefly and records when each request to a host
+    started and the most requests a host ever had in flight at once."""
+
+    def __init__(self, pages: dict[str, Response]) -> None:
+        super().__init__(pages)
+        self._lock = threading.Lock()
+        self._in_flight: dict[str, int] = {}
+        self.peak: dict[str, int] = {}
+        self.starts: dict[str, list[float]] = {}
+
+    def get(self, url: str) -> Response:
+        host = urlsplit(url).hostname or ""
+        with self._lock:
+            if not url.endswith("/robots.txt"):  # fetched once, outside the request pacing
+                self.starts.setdefault(host, []).append(time.perf_counter())
+            self._in_flight[host] = self._in_flight.get(host, 0) + 1
+            self.peak[host] = max(self.peak.get(host, 0), self._in_flight[host])
+        try:
+            time.sleep(0.02)
+            return super().get(url)
+        finally:
+            with self._lock:
+                self._in_flight[host] -= 1
+
+
+def test_a_host_has_at_most_two_requests_in_flight(tmp_path: Path) -> None:
+    pages = site()
+    base = "https://ingegneria.unifi.it"
+    children = [f"{base}/vp-{n}.html" for n in range(2, 10)]
+    links = "".join(f'<a href="{url}">{url}</a>' for url in children)
+    pages[f"{base}/vp-1-home.html"] = page(
+        f"{base}/vp-1-home.html", f"<html>{links}</html>".encode()
+    )
+    for url in children:
+        pages[url] = page(url, b"<html>leaf</html>")
+    fetcher = ConcurrencyProbe(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    assert set(children) <= {entry["url"] for entry in manifest["pages"]}
+    assert fetcher.peak["ingegneria.unifi.it"] == MAX_IN_FLIGHT_PER_HOST
+
+
+def test_requests_to_a_host_start_at_least_the_interval_apart(tmp_path: Path) -> None:
+    interval = 0.1
+    fetcher = ConcurrencyProbe(site())
+    crawl(fetcher, tmp_path, rules=RULES, interval=interval)
+    starts = fetcher.starts["ingegneria.unifi.it"]
+    assert len(starts) >= 4
+    gaps = [later - earlier for earlier, later in pairwise(starts)]
+    assert min(gaps) >= interval - 0.02  # thread start-up and clock-tick jitter
 
 
 def test_rules_for_sections_subsets_the_table_and_rejects_typos() -> None:
