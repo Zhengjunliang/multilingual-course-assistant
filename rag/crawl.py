@@ -4,8 +4,9 @@ Discovery is sitemap-first (the site's own page inventory) with link-BFS as the
 fallback, filtered through a deterministic scope-rule table — the LLM relevance
 gate exists only on the live/autogrow path, never here (design owned by
 docs/unifi-web-source.md). Politeness is non-negotiable and lives in code, not
-in a convention: robots.txt honored, one request per second, a hard page cap,
-an honest User-Agent, attachments size-capped.
+in a convention: robots.txt honored, per host at most one request started per
+second and two in flight (the hosts crawl in parallel), a hard page cap, an
+honest User-Agent, attachments size-capped.
 
 Every fetch lands in two artifacts with opposite lifecycles:
 - `<out>/<run_id>/` — immutable snapshot (raw bytes + `manifest.json`), the
@@ -27,8 +28,11 @@ import argparse
 import hashlib
 import json
 import logging
+import math
 import re
 import time
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -42,6 +46,7 @@ from rag.probe import configure_cli_logging
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
+    from concurrent.futures import Future
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +54,7 @@ USER_AGENT = (
     "multilingual-course-assistant/0.1 (UniFi bachelor thesis, retrieval index, not model training)"
 )
 REQUEST_INTERVAL_SECONDS = 1.0
+MAX_IN_FLIGHT_PER_HOST = 2
 DEFAULT_MAX_PAGES = 500
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 30.0
@@ -326,12 +332,97 @@ def artifact_name(url: str, suffix: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()[:16] + suffix
 
 
+class _Run:
+    """One crawl run's state. Only the scheduling thread touches it: the fetch
+    threads return replies and nothing else, so no lock is needed and the
+    registry keeps a single writer."""
+
+    def __init__(self, rules: Sequence[ScopeRule], out_dir: Path) -> None:
+        self.rules = rules
+        self.run_id = "crawl-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        self.snapshot = out_dir / self.run_id
+        self.snapshot.mkdir(parents=True, exist_ok=True)
+        self.registry_path = out_dir / "registry.jsonl"
+        # One FIFO per host of (url, referrer): the hosts crawl side by side.
+        self.queues: dict[str, deque[tuple[str, str | None]]] = {
+            rule.host: deque() for rule in rules
+        }
+        self.seen: set[str] = set()
+        self.stored: set[str] = set()
+        self.pages: list[dict[str, object]] = []
+
+    def enqueue(self, url: str, referrer: str | None) -> None:
+        """`url` is in scope, so its host has a queue."""
+        if url not in self.seen:
+            self.seen.add(url)
+            self.queues[urlsplit(url).hostname or ""].append((url, referrer))
+
+    def unvisited(self) -> int:
+        return sum(len(queue) for queue in self.queues.values())
+
+    def land(self, url: str, referrer: str | None, reply: Response) -> None:
+        """Store one 200 reply under the URL its redirects landed on."""
+        final = in_scope_https(reply.url, self.rules)
+        rule = rule_for(final, self.rules)
+        if rule is None:
+            logger.info("%s: redirected out of scope to %s, skipping", url, final)
+            return
+        if final in self.stored:
+            logger.info("%s: redirected to %s, already stored", url, final)
+            return
+        self.seen.add(final)
+        pdf = is_pdf(final, reply.content_type)
+        if pdf and len(reply.body) > MAX_ATTACHMENT_BYTES:
+            logger.warning("%s: attachment over %d bytes, skipped", final, MAX_ATTACHMENT_BYTES)
+            return
+        if not supported_content(final, reply.content_type):
+            logger.info("%s: unsupported content type %s, skipped", final, reply.content_type)
+            return
+        name = artifact_name(final, ".pdf" if pdf else ".html")
+        (self.snapshot / name).write_bytes(reply.body)
+        self.stored.add(final)
+
+        outlinks: list[Outlink] = []
+        if not pdf:
+            html = reply.body.decode("utf-8", errors="replace")
+            linked: set[str] = set()
+            for href, text in extract_links(final, html):
+                link = in_scope_https(href, self.rules)
+                if link == final or link in linked:
+                    continue
+                linked.add(link)
+                outlinks.append(Outlink(url=link, text=text))
+                if (
+                    not link.lower().endswith(SKIPPED_EXTENSIONS)
+                    and rule_for(link, self.rules) is not None
+                ):
+                    self.enqueue(link, final)
+
+        fetch_date = datetime.now(UTC).date().isoformat()
+        content_hash = hashlib.sha256(reply.body).hexdigest()
+        append_registry(
+            self.registry_path,
+            RegistryEntry(
+                url=final,
+                content_hash=content_hash,
+                fetch_date=fetch_date,
+                ingest_run_id=self.run_id,
+                referrer_url=referrer,
+                section=rule.section,
+                outlinks=outlinks,
+            ),
+        )
+        self.pages.append(
+            {"url": final, "file": name, "content_hash": content_hash, "fetch_date": fetch_date}
+        )
+
+
 def crawl(
     fetcher: Fetcher,
     out_dir: Path,
     rules: Sequence[ScopeRule] = DEFAULT_SCOPE,
     max_pages: int = DEFAULT_MAX_PAGES,
-    throttle: Throttle | None = None,
+    interval: float = REQUEST_INTERVAL_SECONDS,
 ) -> Path:
     """BFS within the scope table; returns the snapshot directory.
 
@@ -341,18 +432,16 @@ def crawl(
     judged by the URL its redirects land on: scope, identity, the base of its
     relative links and duplicate detection all use it, since the requested URL
     may be an alias of a page stored already or of a host outside the table.
+    Each host has its own queue and the hosts crawl in parallel: a host has at
+    most `MAX_IN_FLIGHT_PER_HOST` requests in flight, started at least
+    `interval` seconds apart, while a slow server is still answering.
     The page cap is a hard stop, logged and recorded as the manifest's
     `unvisited` count — a silently truncated crawl would read as full coverage.
     """
-    run_id = "crawl-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-    snapshot = out_dir / run_id
-    snapshot.mkdir(parents=True, exist_ok=True)
-    registry_path = out_dir / "registry.jsonl"
+    run = _Run(rules, out_dir)
     robots = RobotsCache(fetcher)
-    throttle = throttle or Throttle()
+    throttle = Throttle(interval)
 
-    queue: list[tuple[str, str | None]] = []  # (url, referrer)
-    seen: set[str] = set()
     sitemap_hosts: set[str] = set()
     for rule in rules:
         if rule.host not in sitemap_hosts:
@@ -368,114 +457,74 @@ def crawl(
                     continue
                 for listed in sitemap_urls(reply.body.decode("utf-8", errors="replace")):
                     url = in_scope_https(listed, rules)
-                    if (
-                        rule_for(url, rules)
-                        and url not in seen
-                        and not url.lower().endswith(SKIPPED_EXTENSIONS)
-                    ):
-                        seen.add(url)
-                        queue.append((url, None))
-        root = f"https://{rule.host}{rule.path_prefix}"
-        if root not in seen:  # link-BFS fallback seed when sitemaps are missing
-            seen.add(root)
-            queue.append((root, None))
+                    if rule_for(url, rules) and not url.lower().endswith(SKIPPED_EXTENSIONS):
+                        run.enqueue(url, None)
+        # The link-BFS fallback seed when sitemaps are missing.
+        run.enqueue(f"https://{rule.host}{rule.path_prefix}", None)
 
-    manifest_pages: list[dict[str, object]] = []
-    stored: set[str] = set()
+    in_flight = dict.fromkeys(run.queues, 0)
+    last_start = dict.fromkeys(run.queues, time.monotonic())
+    pending: dict[Future[Response], tuple[str, str | None, str]] = {}
     fetched = 0
-    while queue:
-        if fetched >= max_pages:
-            logger.warning(
-                "page cap %d reached with %d URLs still queued — coverage is partial",
-                max_pages,
-                len(queue),
-            )
-            break
-        url, referrer = queue.pop(0)
-        if url in stored:  # an earlier redirect already landed here
-            continue
-        if rule_for(url, rules) is None or not robots.allowed(url):
-            continue
-        throttle.wait()
-        try:
-            reply = fetcher.get(url)
-        except Exception:  # one dead URL must not end the run
-            logger.warning("%s: fetch failed, skipping", url)
-            continue
-        if reply.status != 200:
-            logger.info("%s: HTTP %d, skipping", url, reply.status)
-            continue
-        fetched += 1
-
-        final = in_scope_https(reply.url, rules)
-        rule = rule_for(final, rules)
-        if rule is None:
-            logger.info("%s: redirected out of scope to %s, skipping", url, final)
-            continue
-        if final in stored:
-            logger.info("%s: redirected to %s, already stored", url, final)
-            continue
-        seen.add(final)
-        pdf = is_pdf(final, reply.content_type)
-        if pdf and len(reply.body) > MAX_ATTACHMENT_BYTES:
-            logger.warning("%s: attachment over %d bytes, skipped", final, MAX_ATTACHMENT_BYTES)
-            continue
-        if not supported_content(final, reply.content_type):
-            logger.info("%s: unsupported content type %s, skipped", final, reply.content_type)
-            continue
-        name = artifact_name(final, ".pdf" if pdf else ".html")
-        (snapshot / name).write_bytes(reply.body)
-        stored.add(final)
-
-        outlinks: list[Outlink] = []
-        if not pdf:
-            html = reply.body.decode("utf-8", errors="replace")
-            linked: set[str] = set()
-            for href, text in extract_links(final, html):
-                link = in_scope_https(href, rules)
-                if link == final or link in linked:
+    with ThreadPoolExecutor(max_workers=MAX_IN_FLIGHT_PER_HOST * len(run.queues)) as pool:
+        while True:
+            next_start = math.inf
+            for host, queue in run.queues.items():
+                while (
+                    queue
+                    and in_flight[host] < MAX_IN_FLIGHT_PER_HOST
+                    and fetched + len(pending) < max_pages
+                ):
+                    start_at = last_start[host] + interval
+                    if start_at > time.monotonic():
+                        next_start = min(next_start, start_at)
+                        break
+                    url, referrer = queue.popleft()
+                    if url in run.stored or not robots.allowed(url):
+                        continue
+                    last_start[host] = time.monotonic()
+                    in_flight[host] += 1
+                    pending[pool.submit(fetcher.get, url)] = (url, referrer, host)
+            if not pending:
+                if next_start == math.inf:
+                    break
+                time.sleep(max(0.0, next_start - time.monotonic()))
+                continue
+            timeout = None if next_start == math.inf else max(0.0, next_start - time.monotonic())
+            done, _ = wait(pending, timeout=timeout, return_when=FIRST_COMPLETED)
+            for future in done:
+                url, referrer, host = pending.pop(future)
+                in_flight[host] -= 1
+                try:
+                    reply = future.result()
+                except Exception:  # one dead URL must not end the run
+                    logger.warning("%s: fetch failed, skipping", url)
                     continue
-                linked.add(link)
-                outlinks.append(Outlink(url=link, text=text))
-                follow = (
-                    not link.lower().endswith(SKIPPED_EXTENSIONS)
-                    and rule_for(link, rules) is not None
-                )
-                if follow and link not in seen:
-                    seen.add(link)
-                    queue.append((link, final))
+                if reply.status != 200:
+                    logger.info("%s: HTTP %d, skipping", url, reply.status)
+                    continue
+                fetched += 1
+                run.land(url, referrer, reply)
 
-        fetch_date = datetime.now(UTC).date().isoformat()
-        content_hash = hashlib.sha256(reply.body).hexdigest()
-        append_registry(
-            registry_path,
-            RegistryEntry(
-                url=final,
-                content_hash=content_hash,
-                fetch_date=fetch_date,
-                ingest_run_id=run_id,
-                referrer_url=referrer,
-                section=rule.section,
-                outlinks=outlinks,
-            ),
+    if run.unvisited():
+        logger.warning(
+            "page cap %d reached with %d URLs still queued — coverage is partial",
+            max_pages,
+            run.unvisited(),
         )
-        manifest_pages.append(
-            {"url": final, "file": name, "content_hash": content_hash, "fetch_date": fetch_date}
-        )
-
     manifest = {
-        "run_id": run_id,
+        "run_id": run.run_id,
         "created_at": datetime.now(UTC).isoformat(),
         "rules": [rule.model_dump() for rule in rules],
         "max_pages": max_pages,
-        "unvisited": len(queue),
-        "pages": manifest_pages,
+        "unvisited": run.unvisited(),
+        "pages": run.pages,
     }
-    (snapshot / "manifest.json").write_text(
+    (run.snapshot / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    logger.info("%s: %d artifacts -> %s", run_id, len(manifest_pages), snapshot)
-    return snapshot
+    logger.info("%s: %d artifacts -> %s", run.run_id, len(run.pages), run.snapshot)
+    return run.snapshot
 
 
 def main(argv: list[str] | None = None) -> None:
