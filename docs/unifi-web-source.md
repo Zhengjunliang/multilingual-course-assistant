@@ -4,7 +4,7 @@ This file owns the design of the campus source (the UniFi website, Qdrant collec
 
 ## Scope table
 
-The seed crawl follows a **deterministic scope table**: an LLM relevance verdict on 500 pages one by one is not affordable, so the LLM judges only what automatic growth writes. The scope is not locked to the `unifi.it` domain. Each row's path prefix is a real page and doubles as a seed for the link BFS.
+The seed crawl follows a **deterministic scope table**: an LLM relevance verdict on every crawled page is not affordable, so the LLM judges only what automatic growth writes. The scope is not locked to the `unifi.it` domain. Each row's path prefix is a real page and doubles as a seed for the link BFS.
 
 | Section | Rule | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The seed crawl follows a **deterministic scope table**: an LLM relevance verdict
 | `international` | `www.unifi.it/en/*` (the English site, the entry point for international students) | ✅ `rag/crawl.py`; crawled 2026-08-22 |
 | domains students depend on (DSU Toscana, CISIA, …) | an explicit row each, added when an unanswered question shows the need | — |
 
-The crawl's hard limits, all code constants in `rag/crawl.py`: robots.txt respected · one request per second (`REQUEST_INTERVAL_SECONDS`) · at most 500 pages per run (`DEFAULT_MAX_PAGES`, `--max-pages`) · a user agent that states the thesis use · PDF attachments up to 20 MB (`MAX_ATTACHMENT_BYTES`) · read-only. Each host's `sitemap.xml`, then `sitemap.php`, seeds the BFS. Attachments are PDF only: office files and archives (`SKIPPED_EXTENSIONS`: `.doc(x)`, `.xls(x)`, `.ppt(x)`, `.rtf`, `.odt`, `.zip`) are not followed — the office files on these sites are blank forms; the outlink graph records their links all the same. `--sections` crawls a subset of the table, so a follow-up run spends the page cap on new sections.
+The crawl's hard limits, all code constants in `rag/crawl.py`: robots.txt respected · one request per second (`REQUEST_INTERVAL_SECONDS`) · a page cap per run, 500 unless `--max-pages` raises it (`DEFAULT_MAX_PAGES`), with the URLs left in the queue when a run stops counted as the manifest's `unvisited` · a user agent that states the thesis use · PDF attachments up to 20 MB (`MAX_ATTACHMENT_BYTES`) · read-only. Each host's `sitemap.xml`, then `sitemap.php`, seeds the BFS. Attachments are PDF only, and only under a scope row: a PDF a page links outside every row, such as the attachments under `www.unifi.it/sites/default/files/`, stays in the outlink graph, where the deepening loop can reach it ([decisions.md](decisions.md), 2026-08-21, point 3). Office files and archives (`SKIPPED_EXTENSIONS`: `.doc(x)`, `.xls(x)`, `.ppt(x)`, `.rtf`, `.odt`, `.zip`) are not followed — the office files on these sites are blank forms; the outlink graph records their links all the same. `--sections` crawls a subset of the table, so a follow-up run spends the page cap on new sections.
 
 ## Multi-collection retrieval
 
@@ -32,7 +32,7 @@ The crawl's hard limits, all code constants in `rag/crawl.py`: robots.txt respec
 ```
 data/webcorpus/
 ├── <run_id>/
-│   ├── manifest.json          # immutable: run_id, created_at, rules, max_pages, pages[{url, file, content_hash, fetch_date}]
+│   ├── manifest.json          # immutable: run_id, created_at, rules, max_pages, unvisited, pages[{url, file, content_hash, fetch_date}]
 │   └── <sha256(url)[:16]>.html|.pdf   # raw pages and attachments, named by a hash of the URL (artifact_name())
 └── registry.jsonl             # append-only ledger, written by both crawl and live
 ```
