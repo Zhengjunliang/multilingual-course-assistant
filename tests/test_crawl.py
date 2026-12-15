@@ -79,6 +79,8 @@ def site(robots: str = "User-agent: *\nAllow: /\n") -> dict[str, Response]:
 
 def test_rule_for_matches_host_and_prefix() -> None:
     assert rule_for("https://ingegneria.unifi.it/vp-1.html", RULES) is not None
+    assert rule_for("https://www.ingegneria.unifi.it/vp-1.html", RULES) is not None
+    assert rule_for("https://phdday.ingegneria.unifi.it/", RULES) is None
     assert rule_for("https://elsewhere.example.org/x", RULES) is None
     assert rule_for("mailto:segreteria@unifi.it", RULES) is None
 
@@ -236,21 +238,51 @@ def test_aliases_redirecting_to_one_page_store_it_once_under_its_own_url(
     assert f"{base}/old-b.html" not in stored
 
 
-def test_an_in_scope_http_link_is_crawled_once_as_https(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "http://ingegneria.unifi.it/vp-185-per-laurearsi.html",
+        "https://www.ingegneria.unifi.it/vp-185-per-laurearsi.html",
+        "http://www.ingegneria.unifi.it/vp-185-per-laurearsi.html",
+    ],
+)
+def test_a_link_spelled_with_http_or_the_www_twin_is_crawled_once_as_the_table_spells_it(
+    tmp_path: Path, spelling: str
+) -> None:
     pages = site()
     base = "https://ingegneria.unifi.it"
-    http_twin = "http://ingegneria.unifi.it/vp-185-per-laurearsi.html"
     pages[f"{base}/vp-1-home.html"] = page(
-        f"{base}/vp-1-home.html", f'<html><a href="{http_twin}">Laurearsi</a></html>'.encode()
+        f"{base}/vp-1-home.html", f'<html><a href="{spelling}">Laurearsi</a></html>'.encode()
     )
     fetcher = StubFetcher(pages)
     snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
-    https_twin = f"{base}/vp-185-per-laurearsi.html"
-    assert http_twin not in fetcher.requested
-    assert [entry["url"] for entry in manifest["pages"]].count(https_twin) == 1
+    in_table = f"{base}/vp-185-per-laurearsi.html"
+    assert spelling not in fetcher.requested
+    assert [entry["url"] for entry in manifest["pages"]].count(in_table) == 1
     home = latest_by_url(read_registry(tmp_path / "registry.jsonl"))[f"{base}/vp-1-home.html"]
-    assert [outlink.url for outlink in home.outlinks] == [https_twin]
+    assert [outlink.url for outlink in home.outlinks] == [in_table]
+
+
+def test_a_site_that_redirects_to_its_www_twin_is_stored_under_the_table_host(
+    tmp_path: Path,
+) -> None:
+    pages = {
+        url: reply.model_copy(
+            update={"url": reply.url.replace("//ingegneria.", "//www.ingegneria.")}
+        )
+        for url, reply in site().items()
+    }
+    fetcher = StubFetcher(pages)
+    snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
+    manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
+    base = "https://ingegneria.unifi.it"
+    assert {entry["url"] for entry in manifest["pages"]} == {
+        f"{base}/vp-185-per-laurearsi.html",
+        f"{base}/vp-1-home.html",
+        f"{base}/modulo_tesi.pdf",
+    }
+    assert all(urlsplit(url).hostname == "ingegneria.unifi.it" for url in fetcher.requested)
 
 
 def test_every_host_of_the_table_is_crawled(tmp_path: Path) -> None:
