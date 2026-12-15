@@ -34,7 +34,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from urllib import robotparser
-from urllib.parse import urldefrag, urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -183,6 +183,17 @@ def rule_for(url: str, rules: Sequence[ScopeRule]) -> ScopeRule | None:
     return None
 
 
+def in_scope_https(url: str, rules: Sequence[ScopeRule]) -> str:
+    """Every host of the scope table serves https, so an in-scope `http://` URL
+    names the same page as its `https://` twin: folding it keeps one URL per
+    page, where pages that hard-code `http://` links would otherwise make the
+    whole site crawl twice."""
+    parts = urlsplit(url)
+    if parts.scheme == "http" and rule_for(url, rules) is not None:
+        return urlunsplit(parts._replace(scheme="https"))
+    return url
+
+
 class _LinkParser(HTMLParser):
     """Anchor extraction on stdlib only: bs4 belongs to the parse step, and a
     crawler needs hrefs plus anchor text, nothing more."""
@@ -326,9 +337,12 @@ def crawl(
 
     HTML pages enqueue their in-scope outlinks, and an in-scope PDF is
     downloaded as a leaf attachment (never expanded); any other link stays in
-    the page's outlinks, where the deepening loop can reach it. The page cap is
-    a hard stop, logged and recorded as the manifest's `unvisited` count — a
-    silently truncated crawl would read as full coverage.
+    the page's outlinks, where the deepening loop can reach it. A fetch is
+    judged by the URL its redirects land on: scope, identity, the base of its
+    relative links and duplicate detection all use it, since the requested URL
+    may be an alias of a page stored already or of a host outside the table.
+    The page cap is a hard stop, logged and recorded as the manifest's
+    `unvisited` count — a silently truncated crawl would read as full coverage.
     """
     run_id = "crawl-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     snapshot = out_dir / run_id
@@ -352,7 +366,8 @@ def crawl(
                     continue
                 if reply.status != 200:
                     continue
-                for url in sitemap_urls(reply.body.decode("utf-8", errors="replace")):
+                for listed in sitemap_urls(reply.body.decode("utf-8", errors="replace")):
+                    url = in_scope_https(listed, rules)
                     if (
                         rule_for(url, rules)
                         and url not in seen
@@ -366,6 +381,7 @@ def crawl(
             queue.append((root, None))
 
     manifest_pages: list[dict[str, object]] = []
+    stored: set[str] = set()
     fetched = 0
     while queue:
         if fetched >= max_pages:
@@ -376,8 +392,9 @@ def crawl(
             )
             break
         url, referrer = queue.pop(0)
-        rule = rule_for(url, rules)
-        if rule is None or not robots.allowed(url):
+        if url in stored:  # an earlier redirect already landed here
+            continue
+        if rule_for(url, rules) is None or not robots.allowed(url):
             continue
         throttle.wait()
         try:
@@ -390,20 +407,35 @@ def crawl(
             continue
         fetched += 1
 
-        pdf = is_pdf(url, reply.content_type)
+        final = in_scope_https(reply.url, rules)
+        rule = rule_for(final, rules)
+        if rule is None:
+            logger.info("%s: redirected out of scope to %s, skipping", url, final)
+            continue
+        if final in stored:
+            logger.info("%s: redirected to %s, already stored", url, final)
+            continue
+        seen.add(final)
+        pdf = is_pdf(final, reply.content_type)
         if pdf and len(reply.body) > MAX_ATTACHMENT_BYTES:
-            logger.warning("%s: attachment over %d bytes, skipped", url, MAX_ATTACHMENT_BYTES)
+            logger.warning("%s: attachment over %d bytes, skipped", final, MAX_ATTACHMENT_BYTES)
             continue
-        if not supported_content(url, reply.content_type):
-            logger.info("%s: unsupported content type %s, skipped", url, reply.content_type)
+        if not supported_content(final, reply.content_type):
+            logger.info("%s: unsupported content type %s, skipped", final, reply.content_type)
             continue
-        name = artifact_name(url, ".pdf" if pdf else ".html")
+        name = artifact_name(final, ".pdf" if pdf else ".html")
         (snapshot / name).write_bytes(reply.body)
+        stored.add(final)
 
         outlinks: list[Outlink] = []
         if not pdf:
             html = reply.body.decode("utf-8", errors="replace")
-            for link, text in extract_links(url, html):
+            linked: set[str] = set()
+            for href, text in extract_links(final, html):
+                link = in_scope_https(href, rules)
+                if link == final or link in linked:
+                    continue
+                linked.add(link)
                 outlinks.append(Outlink(url=link, text=text))
                 follow = (
                     not link.lower().endswith(SKIPPED_EXTENSIONS)
@@ -411,14 +443,14 @@ def crawl(
                 )
                 if follow and link not in seen:
                     seen.add(link)
-                    queue.append((link, url))
+                    queue.append((link, final))
 
         fetch_date = datetime.now(UTC).date().isoformat()
         content_hash = hashlib.sha256(reply.body).hexdigest()
         append_registry(
             registry_path,
             RegistryEntry(
-                url=url,
+                url=final,
                 content_hash=content_hash,
                 fetch_date=fetch_date,
                 ingest_run_id=run_id,
@@ -428,7 +460,7 @@ def crawl(
             ),
         )
         manifest_pages.append(
-            {"url": url, "file": name, "content_hash": content_hash, "fetch_date": fetch_date}
+            {"url": final, "file": name, "content_hash": content_hash, "fetch_date": fetch_date}
         )
 
     manifest = {
