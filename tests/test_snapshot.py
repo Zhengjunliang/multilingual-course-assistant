@@ -248,6 +248,41 @@ def test_restore_refuses_a_server_that_holds_a_collection_already(
     assert server.uploads == []
 
 
+def test_restore_of_one_collection_leaves_the_other_to_the_server(
+    source: QdrantClient, target: QdrantClient, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    directory = take(http_for(FakeServer()), source, tmp_path / "snapshots")
+    fill(target, WEB_COLLECTION, WEB[:1])
+    server = FakeServer(target=target, restored={COLLECTION: SLIDES})
+
+    assert restore(http_for(server), target, directory, [COLLECTION])
+
+    assert [request.url.path for request in server.uploads] == [
+        f"/collections/{COLLECTION}/snapshots/upload"
+    ]
+    assert target.count(WEB_COLLECTION, exact=True).count == 1
+    out = capsys.readouterr().out
+    assert f"{COLLECTION}: points 2 / 2" in out
+    assert WEB_COLLECTION not in out
+
+
+def test_restore_refuses_a_collection_the_directory_lacks(
+    source: QdrantClient, target: QdrantClient, tmp_path: Path
+) -> None:
+    directory = take(http_for(FakeServer()), source, tmp_path / "snapshots")
+    server = FakeServer(target=target)
+
+    with pytest.raises(SystemExit, match=r"slide$"):
+        restore(http_for(server), target, directory, ["slide"])
+    assert server.uploads == []
+
+
+def test_collections_without_restore_is_a_usage_error() -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--collections", COLLECTION])
+    assert exit_info.value.code == 2
+
+
 def test_restore_refuses_a_server_too_new_for_the_snapshots(
     source: QdrantClient, target: QdrantClient, tmp_path: Path
 ) -> None:

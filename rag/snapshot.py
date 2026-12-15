@@ -13,10 +13,12 @@ manifest.json records the server's version and each collection's points per
 the restored counts beside the manifest's and fails when they differ. That
 server must not hold the collections already: an upload replaces a collection
 the server holds, and the default server is the one whose pages fetched live
-exist nowhere else.
+exist nowhere else. --collections restores some of them only: the course
+material alone, beside a campus collection indexed afresh from a new crawl.
 
     uv run python -m rag.snapshot
     uv run python -m rag.snapshot --restore data/snapshots/<time> --qdrant http://127.0.0.1:6340
+    uv run python -m rag.snapshot --restore data/snapshots/<time> --collections slides
 """
 
 from __future__ import annotations
@@ -41,6 +43,8 @@ from rag.index import (
 from rag.probe import configure_cli_logging
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import httpx
     from qdrant_client import QdrantClient
 
@@ -207,25 +211,36 @@ def take(http: httpx.Client, client: QdrantClient, out: Path) -> Path:
     return directory
 
 
-def restore(http: httpx.Client, client: QdrantClient, directory: Path) -> bool:
-    """Upload the snapshots of `directory` to a server that holds none of their
-    collections, print each collection's counts as source / restored, and return
-    whether every count is equal."""
+def restore(
+    http: httpx.Client,
+    client: QdrantClient,
+    directory: Path,
+    collections: Sequence[str] | None = None,
+) -> bool:
+    """Upload the snapshots of `directory`, or of the `collections` named, to a
+    server that holds none of those collections, print each one's counts as
+    source / restored, and return whether every count is equal."""
     manifest: Manifest = json.loads((directory / MANIFEST).read_text(encoding="utf-8"))
+    entries = manifest["collections"]
+    if collections is not None:
+        unknown = sorted(set(collections) - entries.keys())
+        if unknown:
+            raise SystemExit(f"{directory} holds no snapshot of {', '.join(unknown)}")
+        entries = {name: entry for name, entry in entries.items() if name in collections}
     version = server_version(http)
     if not restorable(manifest["qdrant_version"], version):
         raise SystemExit(
             f"snapshots of Qdrant {manifest['qdrant_version']} do not restore on {version}: "
             "the server must run the same minor version or the next one"
         )
-    held = [name for name in manifest["collections"] if client.collection_exists(name)]
+    held = [name for name in entries if client.collection_exists(name)]
     if held:
         raise SystemExit(
             f"the server holds {', '.join(held)} already, and an upload would replace it; "
             "if an earlier restore stopped halfway and left them, delete them and run it again"
         )
 
-    for collection, entry in manifest["collections"].items():
+    for collection, entry in entries.items():
         with (directory / entry["file"]).open("rb") as file:
             _result(
                 http.post(
@@ -238,7 +253,7 @@ def restore(http: httpx.Client, client: QdrantClient, directory: Path) -> bool:
         logger.info("%s: %s restored", collection, entry["file"])
 
     equal = True
-    for collection, entry in manifest["collections"].items():
+    for collection, entry in entries.items():
         expected = {(url, source): count for url, source, count in entry["versions"]}
         restored = web_version_counts(client, collection)
         differ = sorted(
@@ -276,9 +291,16 @@ def main(argv: list[str] | None = None) -> None:
         help="a directory a run wrote: upload it to --qdrant, which must hold none of its "
         "collections, and compare the counts",
     )
+    parser.add_argument(
+        "--collections",
+        metavar="NAMES",
+        help="with --restore: a comma-separated subset of the directory's collections",
+    )
     args = parser.parse_args(argv)
     if args.qdrant is not None and not args.qdrant.startswith(SERVER_SCHEMES):
         parser.error("snapshots are a Qdrant server's: pass its http(s) URL, not a directory")
+    if args.collections is not None and args.restore is None:
+        parser.error("--collections chooses what --restore uploads")
 
     configure_cli_logging()
 
@@ -288,7 +310,8 @@ def main(argv: list[str] | None = None) -> None:
     client = open_client(url)
     with server_http(url) as http:
         if args.restore is not None:
-            equal = restore(http, client, args.restore)
+            chosen = args.collections.split(",") if args.collections is not None else None
+            equal = restore(http, client, args.restore, chosen)
         else:
             directory = take(http, client, args.out)
             for path in sorted(directory.iterdir()):
