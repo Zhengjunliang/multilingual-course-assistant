@@ -31,7 +31,7 @@ import logging
 import math
 import re
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from html.parser import HTMLParser
@@ -55,6 +55,10 @@ USER_AGENT = (
 )
 REQUEST_INTERVAL_SECONDS = 1.0
 MAX_IN_FLIGHT_PER_HOST = 2
+# A fetch that got no reply, or one of these statuses, may pass on a later try
+# (Scrapy's RETRY_TIMES and RETRY_HTTP_CODES defaults).
+RETRIES = 2
+RETRIED_STATUSES = frozenset({408, 429, 500, 502, 503, 504, 522, 524})
 DEFAULT_MAX_PAGES = 500
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 30.0
@@ -357,12 +361,26 @@ class _Run:
         self.seen: set[str] = set()
         self.stored: set[str] = set()
         self.pages: list[dict[str, object]] = []
+        self.attempts: Counter[str] = Counter()
+        self.failed: list[str] = []
 
     def enqueue(self, url: str, referrer: str | None) -> None:
         """`url` is in scope and spelled as its row spells it, so its host has a queue."""
         if url not in self.seen:
             self.seen.add(url)
             self.queues[urlsplit(url).hostname or ""].append((url, referrer))
+
+    def retry(self, url: str, referrer: str | None, why: str) -> None:
+        """A failed fetch goes back to the end of its host's queue, `RETRIES`
+        times; a URL that fails every time is named in the manifest, since a
+        page the run could not get is not a page the site lacks."""
+        self.attempts[url] += 1
+        if self.attempts[url] > RETRIES:
+            logger.warning("%s: %s on each of %d tries, given up", url, why, RETRIES + 1)
+            self.failed.append(url)
+            return
+        logger.info("%s: %s, queued again", url, why)
+        self.queues[urlsplit(url).hostname or ""].append((url, referrer))
 
     def unvisited(self) -> int:
         return sum(len(queue) for queue in self.queues.values())
@@ -505,7 +523,10 @@ def crawl(
                 try:
                     reply = future.result()
                 except Exception:  # one dead URL must not end the run
-                    logger.warning("%s: fetch failed, skipping", url)
+                    run.retry(url, referrer, "no reply")
+                    continue
+                if reply.status in RETRIED_STATUSES:
+                    run.retry(url, referrer, f"HTTP {reply.status}")
                     continue
                 if reply.status != 200:
                     logger.info("%s: HTTP %d, skipping", url, reply.status)
@@ -525,6 +546,7 @@ def crawl(
         "rules": [rule.model_dump() for rule in rules],
         "max_pages": max_pages,
         "unvisited": run.unvisited(),
+        "failed": run.failed,
         "pages": run.pages,
     }
     (run.snapshot / "manifest.json").write_text(
