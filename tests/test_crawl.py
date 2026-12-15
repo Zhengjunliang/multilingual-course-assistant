@@ -34,6 +34,7 @@ SITEMAP = """<?xml version="1.0"?>
 LAUREARSI = """<html><body>
 <a href="/vp-1-home.html">Home</a>
 <a href="modulo_tesi.pdf">Modulo richiesta tesi</a>
+<a href="https://www.unifi.it/sites/default/files/tasse.pdf">Tasse</a>
 <a href="/upload/Lista%20accordi.xlsx">Lista accordi</a>
 <a href="/upload/domanda_semp.rtf">Domanda SEMP</a>
 <a href="https://elsewhere.example.org/out.html">Fuori scope</a>
@@ -118,6 +119,9 @@ def test_crawl_stays_in_scope_and_downloads_pdf_attachments(tmp_path: Path) -> N
     assert "https://ingegneria.unifi.it/vp-185-per-laurearsi.html" in fetched
     assert "https://ingegneria.unifi.it/modulo_tesi.pdf" in fetched  # attachment followed
     assert all("elsewhere.example.org" not in url for url in fetcher.requested)
+    tasse = "https://www.unifi.it/sites/default/files/tasse.pdf"
+    assert tasse not in fetcher.requested  # a PDF outside every scope row
+    assert manifest["unvisited"] == 0
 
     entries = read_registry(tmp_path / "registry.jsonl")
     by_url = latest_by_url(entries)
@@ -129,6 +133,7 @@ def test_crawl_stays_in_scope_and_downloads_pdf_attachments(tmp_path: Path) -> N
         url="https://ingegneria.unifi.it/modulo_tesi.pdf", text="Modulo richiesta tesi"
     )
     assert modulo in page_entry.outlinks
+    assert Outlink(url=tasse, text="Tasse") in page_entry.outlinks
 
 
 def test_crawl_honors_robots_disallow(tmp_path: Path) -> None:
@@ -146,6 +151,7 @@ def test_crawl_stops_hard_at_the_page_cap(tmp_path: Path, caplog: pytest.LogCapt
         snapshot = crawl(fetcher, tmp_path, rules=RULES, max_pages=1, throttle=instant())
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     assert len(manifest["pages"]) == 1
+    assert manifest["unvisited"] > 0
     assert any("page cap" in record.message for record in caplog.records)
 
 

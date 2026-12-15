@@ -18,7 +18,7 @@ Every fetch lands in two artifacts with opposite lifecycles:
 The real crawl is run by the user, never by the agent:
 
     uv run python -m rag.crawl --out data\\webcorpus
-    uv run python -m rag.crawl --out data\\webcorpus --max-pages 50
+    uv run python -m rag.crawl --out data\\webcorpus --max-pages 10000
 """
 
 from __future__ import annotations
@@ -324,9 +324,11 @@ def crawl(
 ) -> Path:
     """BFS within the scope table; returns the snapshot directory.
 
-    HTML pages enqueue their in-scope outlinks; linked PDFs are downloaded as
-    leaf attachments (never expanded). The page cap is a hard stop with the
-    drop logged — a silently truncated crawl would read as full coverage.
+    HTML pages enqueue their in-scope outlinks, and an in-scope PDF is
+    downloaded as a leaf attachment (never expanded); any other link stays in
+    the page's outlinks, where the deepening loop can reach it. The page cap is
+    a hard stop, logged and recorded as the manifest's `unvisited` count — a
+    silently truncated crawl would read as full coverage.
     """
     run_id = "crawl-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     snapshot = out_dir / run_id
@@ -403,9 +405,9 @@ def crawl(
             html = reply.body.decode("utf-8", errors="replace")
             for link, text in extract_links(url, html):
                 outlinks.append(Outlink(url=link, text=text))
-                lowered = link.lower()
-                follow = not lowered.endswith(SKIPPED_EXTENSIONS) and (
-                    lowered.endswith(".pdf") or rule_for(link, rules) is not None
+                follow = (
+                    not link.lower().endswith(SKIPPED_EXTENSIONS)
+                    and rule_for(link, rules) is not None
                 )
                 if follow and link not in seen:
                     seen.add(link)
@@ -434,6 +436,7 @@ def crawl(
         "created_at": datetime.now(UTC).isoformat(),
         "rules": [rule.model_dump() for rule in rules],
         "max_pages": max_pages,
+        "unvisited": len(queue),
         "pages": manifest_pages,
     }
     (snapshot / "manifest.json").write_text(
@@ -446,7 +449,12 @@ def crawl(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="webcorpus root directory")
-    parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES)
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=DEFAULT_MAX_PAGES,
+        help="hard page cap; the manifest's `unvisited` is 0 when the run drained its scope",
+    )
     parser.add_argument(
         "--sections",
         default=None,
