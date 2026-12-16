@@ -186,18 +186,31 @@ def test_office_links_are_recorded_as_outlinks_but_never_fetched(tmp_path: Path)
     assert all(not entry["url"].endswith(".xlsx") for entry in manifest["pages"])
 
 
-def test_extensionless_binary_content_type_is_skipped(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("path", "body", "content_type"),
+    [
+        pytest.param(
+            "/download?id=42", b"PK\x03\x04 fake xlsx", "application/vnd.ms-excel", id="office"
+        ),
+        pytest.param(
+            "/upload/locandina.png", b"\x89PNG\r\n\x1a\n fake png", "image/png", id="image"
+        ),
+    ],
+)
+def test_a_body_neither_html_nor_pdf_is_never_stored(
+    tmp_path: Path, path: str, body: bytes, content_type: str
+) -> None:
     pages = site()
     base = "https://ingegneria.unifi.it"
-    url = f"{base}/download?id=42"
+    url = f"{base}{path}"
     pages[f"{base}/vp-1-home.html"] = page(
-        f"{base}/vp-1-home.html", b'<html><a href="/download?id=42">Modulo</a></html>'
+        f"{base}/vp-1-home.html", f'<html><a href="{path}">Modulo</a></html>'.encode()
     )
-    pages[url] = page(url, b"PK\x03\x04 fake xlsx", "application/vnd.ms-excel")
+    pages[url] = page(url, body, content_type)
     fetcher = StubFetcher(pages)
     snapshot = crawl(fetcher, tmp_path, rules=RULES, interval=0.0)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
-    assert url in fetcher.requested  # no extension to filter on, so it was fetched...
+    assert url in fetcher.requested  # the link filter let it through, so it was fetched...
     assert all(entry["url"] != url for entry in manifest["pages"])  # ...but never stored
 
 

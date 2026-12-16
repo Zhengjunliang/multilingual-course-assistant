@@ -66,6 +66,7 @@ FETCH_TIMEOUT_SECONDS = 30.0
 # Attachments are PDF-only: office files on these sites are blank fill-in
 # templates (moduli), not content — links to them are never followed.
 SKIPPED_EXTENSIONS = (".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".odt", ".zip")
+HTML_MEDIA_TYPES = frozenset({"text/html", "application/xhtml+xml"})
 
 
 class ScopeRule(BaseModel):
@@ -181,13 +182,15 @@ def is_pdf(url: str, content_type: str) -> bool:
 
 
 def supported_content(url: str, content_type: str) -> bool:
-    """The second net after the link filter: extensionless office/binary URLs
-    slip past it, and the content type is what stops them
-    (`application/xhtml+xml` stays in). Shared with the live ingest path — a
-    student can paste the same kind of URL the crawler stumbles on."""
+    """The second net after the link filter: an office file at an extensionless
+    URL and an image a page links both slip past it, and the declared type is
+    what stops them — only a PDF or an HTML page is stored. Shared with the live
+    ingest path — a student can paste the same kind of URL the crawler stumbles
+    on."""
     if is_pdf(url, content_type):
         return True
-    return not (content_type.startswith("application/") and "html" not in content_type)
+    media_type = content_type.partition(";")[0].strip().lower()
+    return media_type in HTML_MEDIA_TYPES
 
 
 def _site(host: str | None) -> str:
