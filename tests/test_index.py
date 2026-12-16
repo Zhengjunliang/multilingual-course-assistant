@@ -9,17 +9,19 @@ import zlib
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 import qdrant_client
 from pydantic import SecretStr
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models
 
 from config.env import env
 from rag.chunk import Chunk, Locale, chunk_id_of, edition_of
 from rag.index import (
     COLLECTION,
     DEFAULT_DENSE_MODEL,
+    UPSERT_BATCH,
     WEB_COLLECTION,
     DenseEncoder,
     SparseEncoder,
@@ -156,6 +158,30 @@ def test_payload_round_trips_the_full_chunk_contract(client: QdrantClient) -> No
     index_chunks(client, [chunk], StubDense(), StubSparse())
     (point,) = client.retrieve(COLLECTION, ids=[point_id_of(chunk.chunk_id)], with_payload=True)
     assert Chunk.model_validate(point.payload) == chunk
+
+
+@pytest.mark.parametrize("count", [0, UPSERT_BATCH + 1])
+def test_a_document_goes_to_qdrant_in_requests_a_server_accepts(
+    client: QdrantClient, monkeypatch: pytest.MonkeyPatch, count: int
+) -> None:
+    """A Qdrant server refuses an empty update and a request over its size
+    limit; the embedded index here refuses neither, so the requests are
+    counted."""
+    sent: list[int] = []
+    upsert = client.upsert
+
+    def recording_upsert(
+        collection_name: str, points: Sequence[models.PointStruct], **kwargs: Any
+    ) -> models.UpdateResult:
+        sent.append(len(points))
+        return upsert(collection_name, points, **kwargs)
+
+    monkeypatch.setattr(client, "upsert", recording_upsert)
+    chunks = [make_chunk(index) for index in range(count)]
+
+    assert index_chunks(client, chunks, StubDense(), StubSparse()) == count
+    assert sent == ([UPSERT_BATCH, 1] if count else [])
+    assert client.count(COLLECTION).count == count
 
 
 def make_deck(academic_year: str, sha: str, count: int) -> list[Chunk]:

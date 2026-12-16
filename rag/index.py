@@ -40,6 +40,9 @@ DENSE_VECTOR = "dense"
 SPARSE_VECTOR = "sparse"
 
 DEFAULT_DENSE_MODEL = "Qwen/Qwen3-Embedding-0.6B"
+# Points per upsert request: 256 of Qwen3-Embedding's 1024 dimensions, payload
+# included, come to under 10 MiB of JSON.
+UPSERT_BATCH = 256
 
 # A location that starts with one of these is the Qdrant server; config/env.py
 # holds QDRANT_URL to the same test.
@@ -528,7 +531,9 @@ def upsert_chunks(
 
     `dense` reads `embed_text` (heading-contextualized), `sparse` reads raw
     `text` — the two-sided contract set at chunking time. Nothing is written
-    until every chunk is encoded.
+    until every chunk is encoded. A Qdrant server refuses an empty update and a
+    request over its size limit (32 MiB by default), so the points go in
+    batches of `UPSERT_BATCH`, and a document without chunks sends none.
     """
     from qdrant_client import models
 
@@ -548,7 +553,8 @@ def upsert_chunks(
             chunks, keep, dense_vectors, sparse_vectors, strict=True
         )
     ]
-    client.upsert(collection, points)
+    for start in range(0, len(points), UPSERT_BATCH):
+        client.upsert(collection, points[start : start + UPSERT_BATCH])
     return keep
 
 
