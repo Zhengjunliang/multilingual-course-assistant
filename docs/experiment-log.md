@@ -2,6 +2,69 @@
 
 What was measured, on which data and with which command, and the problems met along the way. One entry per date, newest first; each entry's *Reproducibility* section says how its numbers were produced, and what of that was not kept. Decisions are owned by [decisions.md](decisions.md); the thesis chapter on experiments is written from this log (`#42`).
 
+## 2026-12-15 — The campus website crawled until its queue is empty: 3038 items in 34 minutes, where the two capped runs of August stored 998
+
+`#19`. The crawl the real-questions set runs its baseline on ([gold/README.md](../gold/README.md), section "The real-questions set"): one run over the whole scope table of [unifi-web-source.md](unifi-web-source.md), which ends when no in-scope URL is left to fetch ([decisions.md](decisions.md), 2026-08-21, point 3), in place of the two runs of the entry of 2026-08-22, each stopped at the 500-item cap.
+
+### 1. The run
+
+| Item | Value |
+| --- | --- |
+| Run | `crawl-20261215-221634`, from 22:16:34 to 22:50:31 UTC: 34.0 minutes |
+| Machine | the laptop; a crawl uses no GPU |
+| Limits | on each host one request started per second and at most two in flight, the two hosts crawled in parallel; `--max-pages 10000` |
+| Stored | 3038 items, 837,646,642 bytes (0.78 GiB) |
+| `unvisited` | 0: the queue emptied below the cap |
+| `failed` | 3 |
+
+| Section | Pages | PDFs | Items |
+| --- | --- | --- | --- |
+| `ingegneria` | 608 | 974 | 1582 |
+| `servizi` | 414 | 0 | 414 |
+| `mobilita` | 31 | 0 | 31 |
+| `international` | 1011 | 0 | 1011 |
+| all four | 2064 | 974 | 3038 |
+
+The three `failed` URLs are the engineering site's pages on internships: `vp-306-tirocinio-e-o-lavoro-di-tesi-da-e-verso-istituzioni-estere.html`, `vp-307-tirocinio-formativo-in-azienda.html` and `vp-339-riconoscimento-attivita-lavorativa-per-l-acquisizione-dei-crediti-di-tirocinio.html`. Each was fetched alone after the run with a 90-second timeout, and the server answered `504` after about 60 seconds. The corpus holds none of the three, so a question on an engineering internship may find no page that answers it.
+
+What the run stored, read from its registry rows and its files:
+
+- Every URL is `https://` with the host as its scope row writes it, none lies outside the table and none is stored twice. Three files are byte for byte the copy of another file of the run, stored under another URL.
+- The outlinks of the stored pages name 817 more in-scope addresses, office files aside, that are not among the stored URLs (`international` 333 · `ingegneria` 256 · `servizi` 185 · `mobilita` 43). Sixteen of them were fetched again one by one: 9 redirect outside the scope, 4 answer `401` and 3 answer `404`; none is a page the run left out.
+- 232 of the 1011 `international` pages are `/en/node/N` addresses of pages the site has not translated: the text is Italian and the page's canonical link names an Italian address outside every row, under `/it/ricerca-e-innovazione` (86), `/it/ateneo` (82), `/it/ricerca-innovazione-e-societa` (27) and others (37), on research, governance and the university's spin-off companies. The row `www.unifi.it/en/*` takes them, and a page is stored under the URL its fetch landed on, whatever its canonical link says. 18 of the 2064 pages carry no canonical link.
+
+### 2. Against the crawls of August
+
+The 998 URLs of the entry of 2026-08-22, each folded to the spelling of the scope table first (`as_in_table()`), since August's rows of the engineering site carry the bare host:
+
+| August's 998 URLs | Count |
+| --- | --- |
+| stored by this run with the same content hash | 123 |
+| stored by this run with another content hash | 561 |
+| not stored by this run | 314 |
+
+The 314 are `servizi` 143 · `ingegneria` 105 · `mobilita` 44 · `international` 20, and 2 that no row of the table covers any more; 5 of them are PDFs. The crawl keeps no record of redirects, so how many of them are old addresses of pages stored under a new one was not counted. 2354 of the run's 3038 URLs are not among August's.
+
+### 3. The three runs stopped before it
+
+Three runs of the same day were stopped by hand, each on a defect that a commit of the branch then fixed. Their registry rows were removed and their files were not reused as a corpus.
+
+| Run | Stopped after | What it showed | What changed |
+| --- | --- | --- | --- |
+| `crawl-20261215-145434` | 152 minutes, 4533 items | A page was stored under the URL requested and not the one its redirects landed on: 553 of the 3070 pages carried a canonical link on `cercachi.unifi.it`, the staff directory, outside the scope, each stored under a `www.unifi.it` address, and their relative links resolved to addresses that do not exist. The `http://` links of the engineering site had the crawl walk it a second time, 995 items. One queue with one request a second gave 0.22 items a second, a page of `www.unifi.it` taking 3.5 seconds | A fetch is judged by the URL its redirects land on, and an in-scope `http://` URL folds into `https://`; each host has its own queue, with at most two requests in flight |
+| `crawl-20261215-205721` | 10 minutes, 388 items | The engineering site redirects `ingegneria.unifi.it` to `www.ingegneria.unifi.it`, so with a row naming the bare host each of its pages landed outside the scope: after 50 seconds, 40 pages of `servizi` and none of `ingegneria`. A smoke run of 42 requests lost 2, one to a passing fault and one to a `504` | A host and its `www.` twin are one site, spelled as the table spells it; a failed fetch is tried twice more, and the manifest lists the URLs given up on |
+| `crawl-20261215-211435` | 48 minutes, 4017 items | A crawler trap on the engineering site: any address under `/index.php/` returns a copy of one of its pages, whose relative links lead one directory deeper, and `/stat/`, its access statistics, lists such addresses. The copies began after item 2660; 1001 were stored and more than 5600 addresses were queued | A scope row leaves path prefixes out: `/index.php/` and `/stat/` on the `ingegneria` row |
+
+A smoke run of 40 pages does not reach a trap that begins after item 2660. Before the fourth run, the 4017 files of the third were replayed offline as the fetcher, with only the sitemaps read from the network: the queue emptied with 2907 items stored, none under the two prefixes, and 873 addresses the stored files could not answer. The estimate for the fourth run, 3800 to 4200 items, counted those 873 as pages; the run stored 3038, and the addresses the link graph names beyond them are the 817 of section 1.
+
+### Reproducibility
+
+```bash
+uv run python -m rag.crawl --out data/webcorpus --max-pages 10000
+```
+
+The run's `manifest.json` records its scope rules and its cap; the site changes, so another run gives other counts. Code: `355dc01` on the branch of `#19`, the commit titled *fix(crawl): a scope row leaves out the paths where a crawl would never drain*; a rebase merge gives it another hash on main, and the title finds it. The counts of sections 1 and 2 are printed by `report.py`, `watch.py`, `dup.py` and `canon.py`, kept with their output in `data/crawl-19-checks/`, outside git; they read the run's manifest, its files and `data/webcorpus/registry.jsonl`. The breakdown of the 232 canonical links by path, the single fetches of the three `failed` URLs and of the sixteen addresses, the replay and the counts of the stopped runs were made by scripts and commands that were not kept; the stopped runs' durations are read from their files' modification times.
+
 ## 2026-12-03 — FISICA II measured on harlock: PPM's gates do not move, a held-out exercise finds its textbook page in the top 5 for 5 of 30 while exam sheets fill two thirds of the excerpts, and the 4B model gives no result for 21 of 30
 
 `#47`. The before-and-after measurement of the entry of 2026-11-19, section 5, and the 30 exercises of FISICA II's 2026 exams (`gold/fisica2.jsonl`, held out of the index) answered by the system and frozen. Retrieval is `rag.gold` and `rag.eval generate`'s ranks; generation follows the protocol of the entry of 2026-11-02, without its judge step, which is `#19`'s.
