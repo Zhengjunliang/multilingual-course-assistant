@@ -3,7 +3,8 @@
 A hit means some top-k chunk comes from the question's `source_file` and spans
 its `page`. This is the M2 tuning signal (chunk size / top-k / prompt); the M3
 evaluation, RAGAS and the retrieval metrics, is `rag/eval.py`, which scores a
-hit through the same `first_hit_rank`.
+hit through the same `first_hit_rank`. An out-of-scope question has no page to
+hit and is left out of the rate.
 
 `--routing` is a second, independent report over the same file: it scores the
 router's collection choice against the gold `target` and runs no retrieval at
@@ -23,7 +24,7 @@ import logging
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -47,9 +48,16 @@ logger = logging.getLogger(__name__)
 # the current edition: a switch must not move an M3 number (`#96`).
 EVAL_SCOPE = (EditionKey("B028451", "2025-2026"), EditionKey("B024251", "2025-2026"))
 
+Source = Literal["real", "faq", "written"]
+QuestionType = Literal["fact", "procedure", "depends-on-student", "out-of-scope", "year-sensitive"]
+
+PARALLEL_LOCALES = ("en", "it", "zh")
+# What the three rows of one base question hold in common.
+SHARED_FIELDS = ("source", "type", "target", "urls", "source_file", "page", "answer_ref")
+
 
 class GoldQuestion(BaseModel):
-    """One line of gold/smoke.jsonl (schema owned by gold/README.md)."""
+    """One line of a gold question set (schema owned by gold/README.md)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -68,14 +76,59 @@ class GoldQuestion(BaseModel):
     # Ground-truth pages for campus questions: a hit is any retrieved web chunk
     # whose url matches one of these (trailing-slash insensitive).
     urls: list[str] = Field(default_factory=list)
+    # A row of a parallel set declares all three; a row of the earlier sets none.
+    base: str | None = None
+    source: Source | None = None
+    type: QuestionType | None = None
+
+    @property
+    def answerable(self) -> bool:
+        """No page of the corpus answers an out-of-scope question, so it has no
+        hit to score: retrieval is measured on the others."""
+        return self.type != "out-of-scope"
+
+
+def parallel_errors(questions: Sequence[GoldQuestion]) -> list[str]:
+    """What breaks the parallel form: a base question is three rows, one per
+    locale, alike in everything but the wording, and an answerable one names
+    where its answer is."""
+    errors: list[str] = []
+    groups: dict[str, list[GoldQuestion]] = {}
+    for question in questions:
+        declared = (question.base, question.source, question.type)
+        if question.base is None or None in declared:
+            if any(value is not None for value in declared):
+                errors.append(f"{question.id}: base, source and type come together")
+            continue
+        if question.id != f"{question.base}-{question.locale}":
+            errors.append(f"{question.id}: the id of a parallel row is <base>-<locale>")
+        if question.answerable != bool(question.urls or question.source_file):
+            errors.append(
+                f"{question.id}: an answerable question names its page, an out-of-scope one none"
+            )
+        groups.setdefault(question.base, []).append(question)
+    for base, rows in groups.items():
+        locales = sorted(row.locale for row in rows)
+        if locales != list(PARALLEL_LOCALES):
+            errors.append(f"{base}: rows in {locales}, not one in each of {list(PARALLEL_LOCALES)}")
+        errors.extend(
+            f"{base}: its rows disagree on {name}"
+            for name in SHARED_FIELDS
+            if any(getattr(row, name) != getattr(rows[0], name) for row in rows[1:])
+        )
+    return errors
 
 
 def load_gold(path: Path) -> list[GoldQuestion]:
-    return [
+    questions = [
         GoldQuestion.model_validate_json(line)
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+    errors = parallel_errors(questions)
+    if errors:
+        raise ValueError(f"{path}: " + "; ".join(errors))
+    return questions
 
 
 def missing_answer_refs(questions: Sequence[GoldQuestion], root: Path) -> list[str]:
@@ -318,10 +371,11 @@ def main(argv: list[str] | None = None) -> None:
     sparse = build_sparse_encoder()
     reranker = None if args.no_rerank else build_reranker(args.rerank_model)
 
+    answerable = [question for question in questions if question.answerable]
     scored = 0
     per_locale: dict[str, list[bool]] = {}
     sources: Counter[int] = Counter()
-    for question in questions:
+    for question in answerable:
         # `target` names the collection to score against (gold/README.md):
         # slides questions stay single-collection slides, campus questions
         # single-collection unifi_web — the non-regression gates keep constant
@@ -356,9 +410,11 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{question.id} {'HIT ' if hit else 'MISS'} want {want} | top: {shown}")
     client.close()
 
-    total = len(questions)
+    total = len(answerable)
     rate = scored / total if total else 0.0
     print(f"hit@{args.top_k}: {scored}/{total} ({rate:.0%})")
+    if total < len(questions):
+        print(f"out of scope, not searched: {len(questions) - total}")
     if args.min_score is not None:
         spread = ", ".join(f"{count}: {asked}" for count, asked in sorted(sources.items()))
         print(f"questions by number of sources, min score {args.min_score}: {spread}")

@@ -25,6 +25,7 @@ from rag.gold import (
     load_gold,
     main,
     missing_answer_refs,
+    parallel_errors,
     routing_report,
 )
 from rag.goldchat import find_personal_data
@@ -160,9 +161,75 @@ def test_each_gold_set_keeps_its_own_id_prefix_and_answer_files() -> None:
         if name not in DRAFTED_PREFIXES:
             assert prefix not in DRAFTED_PREFIXES.values(), f"{name} uses a drafted prefix"
     ids = [row["id"] for rows in sets.values() for row in rows]
-    refs = [row["answer_ref"] for rows in sets.values() for row in rows]
     assert len(ids) == len(set(ids))
-    assert len(refs) == len(set(refs))
+    # One answer for each base question, which its three rows share, or for each row.
+    refs = {
+        row.get("base") or row["id"]: row["answer_ref"] for rows in sets.values() for row in rows
+    }
+    assert len(set(refs.values())) == len(refs)
+
+
+def parallel_rows() -> list[GoldQuestion]:
+    """One answerable campus base question, asked in the three locales."""
+    return [
+        GoldQuestion(
+            id=f"r001-{locale}",
+            locale=locale,
+            question=question,
+            answer_ref="data/gold/answers/r001.md",
+            target="unifi_web",
+            urls=[TASSE_URL],
+            base="r001",
+            source="real",
+            type="fact",
+        )
+        for locale, question in (
+            ("it", "quanto si paga di tasse"),
+            ("en", "how much are the fees"),
+            ("zh", "学费是多少"),
+        )
+    ]
+
+
+def test_a_base_question_is_three_rows_alike_but_for_their_wording(tmp_path: Path) -> None:
+    rows = parallel_rows()
+    it, en, zh = rows
+    # A row of an earlier set declares nothing and is left alone.
+    assert parallel_errors([*rows, make_question()]) == []
+
+    assert parallel_errors([it, en]) == [
+        "r001: rows in ['en', 'it'], not one in each of ['en', 'it', 'zh']"
+    ]
+    assert parallel_errors([it, en, zh.model_copy(update={"type": "procedure"})]) == [
+        "r001: its rows disagree on type"
+    ]
+    assert parallel_errors([it, en, zh.model_copy(update={"answer_ref": "elsewhere.md"})]) == [
+        "r001: its rows disagree on answer_ref"
+    ]
+    assert parallel_errors([it, en, zh.model_copy(update={"id": "r001-cn"})]) == [
+        "r001-cn: the id of a parallel row is <base>-<locale>"
+    ]
+    assert parallel_errors([make_question().model_copy(update={"source": "faq"})]) == [
+        "q001: base, source and type come together"
+    ]
+    # A page to hit and a question no page answers contradict each other, both ways.
+    unscorable = "an answerable question names its page, an out-of-scope one none"
+    assert parallel_errors([row.model_copy(update={"urls": []}) for row in rows]) == [
+        f"{row.id}: {unscorable}" for row in rows
+    ]
+    assert parallel_errors([row.model_copy(update={"type": "out-of-scope"}) for row in rows]) == [
+        f"{row.id}: {unscorable}" for row in rows
+    ]
+
+    path = tmp_path / "real.jsonl"
+    path.write_text("".join(row.model_dump_json() + "\n" for row in (it, en)), encoding="utf-8")
+    with pytest.raises(ValueError, match="r001: rows in"):
+        load_gold(path)
+
+
+def test_each_base_question_of_a_committed_set_has_its_three_locales() -> None:
+    for name in committed_question_sets():
+        load_gold(GOLD_DIR / name)
 
 
 def test_no_gold_question_carries_personal_data() -> None:
@@ -226,12 +293,15 @@ def test_cli_reports_hits_and_rate(
     )
     qdrant.close()
 
+    out_of_scope = [
+        row.model_copy(update={"type": "out-of-scope", "urls": []}) for row in parallel_rows()
+    ]
     gold_file = tmp_path / "smoke.jsonl"
     gold_file.write_text(
-        make_question(page=1).model_dump_json()
-        + "\n"
-        + make_question(page=7).model_dump_json()
-        + "\n",
+        "".join(
+            question.model_dump_json() + "\n"
+            for question in (make_question(page=1), make_question(page=7), *out_of_scope)
+        ),
         encoding="utf-8",
     )
 
@@ -248,7 +318,10 @@ def test_cli_reports_hits_and_rate(
     out = capsys.readouterr().out
     assert "q001 HIT " in out
     assert "q001 MISS" in out
+    # No page answers an out-of-scope question: it is neither searched nor a miss.
+    assert "r001" not in out
     assert "hit@5: 1/2 (50%)" in out
+    assert "out of scope, not searched: 3" in out
 
 
 def last_year_chunk() -> Chunk:
