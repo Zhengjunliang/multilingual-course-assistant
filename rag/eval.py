@@ -20,15 +20,16 @@ Each question's numbers are kept under `questions`; every block above them is
 summed from there, so the two steps cannot disagree about a total.
 
 A step takes hours on a shared server, and either can stop: each keeps its
-finished rows as it goes (rag/checkpoint.py), so the same command, run again,
-goes on from the last whole row, and `--max-answers N` ends a launch after N
-rows, for a run judged in pieces between other users' jobs. A judge whose
-server stops answering stops too, its rows kept, instead of failing every
+finished rows as it goes (rag/checkpoint.py), so the same command, run again
+under the same `--run-id` on the same clean commit, goes on from the last
+whole row, and `--max-answers N` ends a launch after N rows, for a run judged
+in pieces between other users' jobs. A judge whose server stops answering, or
+serves another model, stops too, its rows kept, instead of failing every
 verdict after it. Run again once finished, a step leaves the run alone;
 `generate` refuses a run id whose artefact holds an earlier run, and `judge`
 without `--ragas` an artefact holding RAGAS scores, which it would drop.
 
-    uv run python -m rag.eval generate gold/smoke.jsonl --index-snapshot data/snapshots/<time>
+    uv run python -m rag.eval generate gold/real.jsonl --run-id <run_id> --index-snapshot <dir>
     uv run python -m rag.eval judge --run-id <run_id>
     uv run python -m rag.eval judge --run-id <run_id> --ragas --max-answers 50
 """
@@ -64,6 +65,8 @@ if TYPE_CHECKING:
 
     from pydantic import SecretStr
     from qdrant_client import QdrantClient
+
+    from rag.gold import GoldQuestion
 
 logger = logging.getLogger(__name__)
 
@@ -157,15 +160,39 @@ def server_identity(base_url: str, api_key: SecretStr) -> dict[str, Any]:
     return {"version": None}
 
 
-def server_answers(base_url: str, api_key: SecretStr) -> bool:
-    """Whether the OpenAI-compatible server lists its models: after a failed
-    verdict, it tells a bad reply from a server gone."""
+def server_answers(base_url: str, api_key: SecretStr, model: str) -> bool:
+    """Whether the OpenAI-compatible server still serves `model`: after a
+    failed verdict, it tells a bad reply from a server gone or serving another
+    model, whose failures would otherwise be kept as the judge's."""
     headers = {"Authorization": f"Bearer {api_key.get_secret_value()}"}
     try:
         reply = httpx.get(base_url.rstrip("/") + "/models", headers=headers, timeout=10.0)
-    except httpx.HTTPError:
+        reply.raise_for_status()
+        served = {entry["id"] for entry in reply.json()["data"]}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
         return False
-    return reply.is_success
+    return model in served
+
+
+def references_sha256(questions: Sequence[GoldQuestion]) -> str:
+    """One hash over the reference answers, which live outside git and are
+    copied into each frozen answer: a launch that finds one rewritten belongs
+    to another run."""
+    digest = hashlib.sha256()
+    for reference in sorted({question.answer_ref for question in questions}):
+        digest.update(f"{reference} {sha256_of(Path(reference))}\n".encode())
+    return digest.hexdigest()
+
+
+def check_clean(code: dict[str, Any], partial: Path) -> None:
+    """Uncommitted changes leave the commit the same however they change, so
+    the rows of launches on them could be two versions' under one identity:
+    only a run on a clean commit goes on from a stopped launch."""
+    if code["dirty"] is not False:
+        raise SystemExit(
+            f"{partial} holds rows of code with uncommitted changes, or outside git: "
+            "delete it to start over, and commit before a run that may stop"
+        )
 
 
 def index_identity(client: QdrantClient) -> dict[str, Any]:
@@ -366,7 +393,11 @@ def generate(args: argparse.Namespace) -> None:
         )
         header: dict[str, Any] = {
             "code": code,
-            "gold": {"path": args.gold_file.as_posix(), "sha256": sha256_of(args.gold_file)},
+            "gold": {
+                "path": args.gold_file.as_posix(),
+                "sha256": sha256_of(args.gold_file),
+                "references": references_sha256(questions),
+            },
             "index": {
                 "points": points,
                 "snapshot": snapshot,
@@ -398,6 +429,7 @@ def generate(args: argparse.Namespace) -> None:
         rows = checkpoint.resume(header)
         resumed = len(rows)
         if resumed:
+            check_clean(code, checkpoint.partial)
             print(f"resumed {resumed}/{len(questions)} from {checkpoint.partial}")
         todo = [question for question in questions if question.id not in rows]
         dense = build_dense_encoder(args.dense_model)
@@ -482,7 +514,10 @@ def generate(args: argparse.Namespace) -> None:
             print(f"{question.id} rerank {rank['rerank']} fusion {rank['fusion']}")
 
     if len(rows) < len(questions):
-        print(f"generated {len(rows)}/{len(questions)}: run the same command again to continue")
+        print(
+            f"generated {len(rows)}/{len(questions)}: "
+            f"run it again with --run-id {run_id} to continue"
+        )
         return
     answers_path.write_bytes(
         "".join(
@@ -510,6 +545,11 @@ def judge(args: argparse.Namespace) -> None:
     code = code_identity()
     path = ARTEFACT_DIR / f"{args.run_id}.json"
     artefact: dict[str, Any] = json.loads(path.read_bytes())
+    if any({"type", "format"} - row.keys() for row in artefact["questions"].values()):
+        raise SystemExit(
+            f"{path} was generated before the question types and the format checks, "
+            "which the judge's numbers are summed with: judge a run generated since"
+        )
     answers_path = Path(artefact["answers"]["path"])
     # The answers are frozen: a file changed since `generate` would be judged
     # under the identity of answers it no longer holds.
@@ -542,6 +582,7 @@ def judge(args: argparse.Namespace) -> None:
     rows = checkpoint.resume(header)
     resumed = len(rows)
     if resumed:
+        check_clean(code, checkpoint.partial)
         print(f"resumed {resumed}/{len(frozen)} from {checkpoint.partial}")
     todo = [row for row in frozen if row.id not in rows]
     completer = JudgeCompleter(env.judge_base_url, env.judge_api_key, env.judge_model)
@@ -582,7 +623,9 @@ def judge(args: argparse.Namespace) -> None:
                     )
                 )
             failed = row["verdict"] == "failed" or "failed" in row.get("scores", {}).values()
-            if failed and not server_answers(env.judge_base_url, env.judge_api_key):
+            if failed and not server_answers(
+                env.judge_base_url, env.judge_api_key, env.judge_model
+            ):
                 return False
             checkpoint.append(row)
             rows[frozen_answer.id] = row
@@ -674,7 +717,8 @@ def main(argv: list[str] | None = None) -> None:
             type=int,
             default=None,
             metavar="N",
-            help="end this launch after N answers; the same command again goes on from there",
+            help="end this launch after N answers; run again under the same --run-id, "
+            "the step goes on from there",
         )
 
     args = parser.parse_args(argv)

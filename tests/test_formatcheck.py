@@ -59,7 +59,8 @@ def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:
     assert check("citations", "Lessons start in September.") is True
     assert check("citations", "Lessons start in September [3].") is False
     assert check("citations", "The responsible professor cannot be identified. [None]") is False
-    assert check("citations", "I found nothing [1].", contexts=[], refused=True) is False
+    refusal = "I could not find course material relevant to this question."
+    assert check("citations", refusal, contexts=[], refused=True) is None
 
 
 def test_an_answer_is_in_its_question_s_language() -> None:

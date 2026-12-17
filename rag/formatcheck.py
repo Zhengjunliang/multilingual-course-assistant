@@ -117,7 +117,7 @@ def run_checks(
     written = not refused
     return {
         "academic_year": names_an_academic_year(answer) if gives_a_date(answer) else None,
-        "citations": citations_resolve(answer, len(contexts)),
+        "citations": citations_resolve(answer, len(contexts)) if written else None,
         "language": detect_locale(answer) == locale if written else None,
         "steps": has_numbered_steps(answer) if written and question_type == "procedure" else None,
         "contacts": contacts_are_cited(answer, contexts),
