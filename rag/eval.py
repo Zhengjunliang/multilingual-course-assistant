@@ -6,10 +6,12 @@ Two steps, so that a judge never shares a card with the model it judges and
 frozen answers can be judged again. `generate` retrieves every gold question
 from its `target` collection, as the smoke gate does, and ranks the top 10
 with and without the reranker; it answers as the site does, from the
-reranker's top `TOP_K` above `RELEVANCE_CUTOFF`, at temperature 0 and seed 0.
-The answers, with their contexts and reference answers, are frozen in
-data/eval/<run_id>/answers.jsonl, outside git; the run's numbers and identity
-go to eval/<run_id>.json, in git, and hold no text. `judge` scores the frozen
+reranker's top `TOP_K` above `RELEVANCE_CUTOFF`, in the language it detects
+in the question, at temperature 0 and seed 0, and runs the format checks of
+rag/formatcheck.py on each answer. The answers, with their contexts and
+reference answers, are frozen in data/eval/<run_id>/answers.jsonl, outside
+git; the run's numbers and identity go to eval/<run_id>.json, in git, and
+hold no text. `judge` scores the frozen
 answers with RAGAS (rag/judge.py) and adds its numbers and identity to the
 same file.
 
@@ -38,6 +40,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict
 
 from rag.chunk import detect_locale
+from rag.formatcheck import CHECKS, run_checks
 from rag.gold import EVAL_SCOPE, first_hit_rank, load_gold, missing_answer_refs
 from rag.llm import trace
 from rag.probe import configure_cli_logging
@@ -207,12 +210,22 @@ def by_locale(
     return {name: summarise([read(row) for row in group]) for name, group in groups.items()}
 
 
-def rate(matches: list[Any]) -> float | None:
-    return sum(matches) / len(matches) if matches else None
+def check_summary(results: list[Any]) -> dict[str, Any]:
+    """A format check's passes over the answers it applies to."""
+    applicable = [result for result in results if result is not None]
+    return {
+        "passed": sum(applicable),
+        "applicable": len(applicable),
+        "rate": sum(applicable) / len(applicable) if applicable else None,
+    }
 
 
 def rank_in(arm: str) -> Callable[[dict[str, Any]], Any]:
     return lambda row: row["rank"][arm]
+
+
+def result_of(check: str) -> Callable[[dict[str, Any]], Any]:
+    return lambda row: row["format"][check]
 
 
 def score_of(metric: str) -> Callable[[dict[str, Any]], Any]:
@@ -232,20 +245,20 @@ def faithful_but_irrelevant(scores: dict[str, Any]) -> bool:
 def summarise(artefact: dict[str, Any]) -> None:
     """Sum the per-question numbers into the blocks above them, in place."""
     questions: dict[str, Any] = artefact["questions"]
+    # No page answers an out-of-scope question: a rank it cannot have is no miss.
+    answerable = {key: row for key, row in questions.items() if row["type"] != "out-of-scope"}
     artefact["retrieval"] = {
-        arm: by_locale(questions, retrieval_summary, rank_in(arm)) for arm in ARMS
+        arm: by_locale(answerable, retrieval_summary, rank_in(arm)) for arm in ARMS
     }
-    answered = {key: row for key, row in questions.items() if not row["refused"]}
-    artefact["answers"] |= {
-        "refused": by_locale(questions, sum, lambda row: row["refused"]),
-        "language_consistency": by_locale(
-            answered, rate, lambda row: row["answer_locale"] == row["locale"]
-        ),
+    artefact["answers"]["refused"] = by_locale(questions, sum, lambda row: row["refused"])
+    artefact["format"] = {
+        check: by_locale(questions, check_summary, result_of(check)) for check in CHECKS
     }
-    flags: dict[str, list[str]] = {
-        "language_mismatch": sorted(
-            key for key, row in answered.items() if row["answer_locale"] != row["locale"]
-        )
+    flags: dict[str, Any] = {
+        "format": {
+            check: sorted(key for key, row in questions.items() if row["format"][check] is False)
+            for check in CHECKS
+        }
     }
     if all("scores" in row for row in questions.values()):
         artefact["generation"] = {
@@ -314,6 +327,8 @@ def generate(args: argparse.Namespace) -> None:
                     **common,
                 ),
             )
+            if question.answerable
+            else None
             for arm, arm_reranker in zip(ARMS, (reranker, None), strict=True)
         }
         hits = search(
@@ -331,24 +346,37 @@ def generate(args: argparse.Namespace) -> None:
             metadata={"run_id": run_id, "question_id": question.id},
             input=question.question,
         ) as observation:
-            text = "".join(answer(question.question, hits, streamer, question.locale))
+            # The site has the question's text and no label: the language it
+            # detects there is the one it asks the answer in.
+            asked_in = detect_locale(question.question)
+            text = "".join(answer(question.question, hits, streamer, asked_in))
             observation.update(output=text)
+        contexts = [hit.chunk.text for hit in hits]
+        refused = not hits
         frozen.append(
             FrozenAnswer(
                 id=question.id,
                 locale=question.locale,
                 question=question.question,
                 reference=Path(question.answer_ref).read_text(encoding="utf-8"),
-                contexts=[hit.chunk.text for hit in hits],
+                contexts=contexts,
                 answer=text,
-                refused=not hits,
+                refused=refused,
             )
         )
         rows[question.id] = {
             "locale": question.locale,
+            "base": question.base,
+            "type": question.type,
             "rank": rank,
-            "refused": not hits,
-            "answer_locale": detect_locale(text),
+            "refused": refused,
+            "format": run_checks(
+                text,
+                locale=question.locale,
+                question_type=question.type,
+                contexts=contexts,
+                refused=refused,
+            ),
         }
         print(f"{question.id} rerank {rank['rerank']} fusion {rank['fusion']}")
     client.close()

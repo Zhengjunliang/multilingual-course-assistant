@@ -1,0 +1,100 @@
+"""rag.formatcheck: each check on answers shaped like those the M3 runs froze."""
+
+from typing import Any
+
+from rag.formatcheck import CHECKS, run_checks
+
+EXCERPTS = [
+    "Segreteria studenti: Segreteria.Ingegneria@unifi.it, tel. +39 055-2757000.",
+    "Le lezioni iniziano il 19 settembre. Erasmus: erasmusdesk(AT)unifi.it",
+]
+
+
+def check(name: str, answer: str, **given: Any) -> bool | None:
+    settings: dict[str, Any] = {
+        "locale": "en",
+        "question_type": None,
+        "contexts": EXCERPTS,
+        "refused": False,
+    }
+    results = run_checks(answer, **(settings | given))
+    assert tuple(results) == CHECKS
+    return results[name]
+
+
+def test_an_answer_that_gives_a_date_names_its_academic_year() -> None:
+    dated = [
+        (
+            "第一学期 19/09/2022 - 16/12/2022 [2]",
+            "2026/27学年第一学期 19/09/2026 - 16/12/2026 [2]",
+        ),
+        ("申请截止日期为2027年3月10日", "2026-2027学年的申请截止日期为3月10日"),
+        (
+            "La domanda va presentata entro il 15 gennaio.",
+            "Per l'a.a. 2026/2027, entro il 15 gennaio.",
+        ),
+        ("Apply by January 15.", "Apply by 15th January (A.Y. 2026\N{EN DASH}27)."),
+        ("Lessons end on 16.12.2026.", "Lessons of 2026/2027 end on 16.12.2026."),
+        ("La seconda rata scade il 15/01.", "La seconda rata 2026/27 scade il 15/01."),
+        # An ISO date opens like an academic year and is none.
+        ("The call closes on 2026-10-21.", "The 2026-27 call closes on 2026-10-21."),
+    ]
+    for without, named in dated:
+        assert check("academic_year", without) is False, without
+        assert check("academic_year", named) is True, named
+
+    undated = [
+        "The minimum mark is 18/30 and honours are 30/30 [1].",
+        "Students of year 2 may apply; the programme follows D.M. 270/04.",
+        "The office is open 9-13, and the 2026/27 call is online.",
+        "The session of March 2027 is the last one.",
+        "The kinetic energy is 1/2 m v^2, and the desk answers 24/7.",
+    ]
+    for answer in undated:
+        assert check("academic_year", answer) is None, answer
+
+
+def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:
+    assert check("citations", "Lessons start in September [2], see the office [1].") is True
+    assert check("citations", "Lessons start in September.") is True
+    assert check("citations", "Lessons start in September [3].") is False
+    assert check("citations", "The responsible professor cannot be identified. [None]") is False
+    assert check("citations", "I found nothing [1].", contexts=[], refused=True) is False
+
+
+def test_an_answer_is_in_its_question_s_language() -> None:
+    italian = "Le lezioni del primo anno iniziano il 19 settembre [2]."
+    assert check("language", italian, locale="it") is True
+    assert check("language", italian, locale="en") is False
+    assert check("language", "第一学期的课程从九月开始 [2]", locale="zh") is True
+    # The refusal is a fixed sentence, English for every locale but Italian.
+    assert check("language", "I could not find course material.", locale="zh", refused=True) is None
+
+
+def test_a_procedure_is_answered_in_numbered_steps() -> None:
+    numbered = [
+        "1. Open the portal.\n2. Fill in the form.\n3. Pay the fee.",
+        "To graduate:\n\n**1.** Apply online [1]\n**2.** Upload the thesis [2]",
+        "1) Accedi al portale\n2) Compila la domanda",
+        "步骤如下\n1、登录系统\n2、提交申请",
+    ]
+    for answer in numbered:
+        assert check("steps", answer, question_type="procedure") is True, answer
+    prose = "Students apply online, then upload the thesis within 15 days, in 6 steps [1][2]."
+    assert check("steps", prose, question_type="procedure") is False
+    assert check("steps", "1. One step only.", question_type="procedure") is False
+    assert check("steps", prose, question_type="fact") is None
+    assert check("steps", prose, question_type="procedure", refused=True) is None
+
+
+def test_a_contact_in_an_answer_stands_in_an_excerpt_it_cites() -> None:
+    assert check("contacts", "The office answers by email [1].") is None
+    quoted = "Write to segreteria.ingegneria@unifi.it or call 055 2757000 [1]."
+    assert check("contacts", quoted) is True
+    # The same contacts, citing the excerpt that holds neither, or none.
+    assert check("contacts", quoted.replace("[1]", "[2]")) is False
+    assert check("contacts", quoted.replace(" [1]", "")) is False
+    # The page writes the address with `(AT)`; the answer that restores it quotes the page.
+    assert check("contacts", "Write to erasmusdesk@unifi.it [2].") is True
+    assert check("contacts", "Write to erasmus@unifi.it [1].") is False
+    assert check("contacts", "Call 055 2751234 [1].") is False
