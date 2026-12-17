@@ -65,7 +65,7 @@ The sections are the rows of the scope table in [unifi-web-source.md](../docs/un
 
 **Light paraphrase.** No message enters `gold/` word for word, because the repository is public. A `real` question is reworded, in other words and another order, and the student's register stays: informal phrasing, abbreviations, missing accents, a missing question mark. No detail that changes the answer is added or dropped. A `faq` question is reworded the same way, since its wording is on the page that answers it, and a copy would be found by its words alone. The English and Chinese rows are written as a student asking in that language would write them, and a native speaker checks the Chinese ones.
 
-The row fields that declare a question's source, type and base question come with the schema change in `rag/gold.py`, 🔜 M3 `#19`.
+**Rows.** A base question is three rows, one in each of `it`, `en` and `zh`, that name the same `base`, declare the same `source` and `type`, and share one reference answer (section "Question format"). ✅ `rag/gold.py`: `load_gold` refuses a set in which a base question lacks a locale or its rows disagree on anything but their wording, and an out-of-scope question, which names no page, is left out of every retrieval number. The file is `gold/real.jsonl`, its ids under the prefix `r`, 🔜 M3 `#19`.
 
 ## Storage
 
@@ -83,14 +83,17 @@ One question per line, for example the first row of `smoke.jsonl`:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | A prefix and three digits. One prefix per set: `q` smoke, `k` control, `f` fisica2, `c` campus, `g` campus-autogrow; ids are unique across all sets, because answers are named by id in one directory (`tests/test_gold.py`) |
+| `id` | A prefix and three digits. One prefix per set: `q` smoke, `k` control, `f` fisica2, `c` campus, `g` campus-autogrow; ids are unique across all sets, because answers are named by id in one directory (`tests/test_gold.py`). A row of a parallel set adds its locale to its base question's id, `r001-it` |
 | `locale` | the question's language: `en` in smoke and control; `it` in fisica2; `en`, `it` or `zh` in the campus sets |
 | `question` | a student's natural question, not a sentence copied from a slide |
 | `source_file` | the PDF that holds the answer, by its name under its course's directory in `data/corpus/` (`PPM/`, `FISICA2/`); `""` for campus questions |
 | `page` | the answer's main page (1-based, the same meaning as the chunk payload's `page`); `0` for campus questions |
-| `answer_ref` | the reference answer's path, relative to the repository root (the commands run from there) |
+| `answer_ref` | the reference answer's path, relative to the repository root (the commands run from there); the three rows of a base question name one file, `data/gold/answers/r001.md` |
 | `target` | `slides` (the default when absent) or `unifi_web`: the collection the router should choose, and the one the question is scored against — `rag.gold` searches that single collection, so the non-regression gates keep a constant meaning (`rag/gold.py`) |
 | `urls` | the ground truth of a campus question: a hit is any web chunk in the top k whose `url` is in the list (a trailing slash is ignored). A question with `urls` is scored by URL, never by `source_file` or `page`. When the answer is on several pages, every **verified** equivalent page is listed — never a page that retrieval merely happened to return |
+| `base` | the base question a row asks, such as `r001`; absent in the sets above, whose rows each ask a question of their own. With it come `source` and `type`, and all three are the same in the base question's three rows |
+| `source` | where the base question comes from: `real`, `faq` or `written` (section "The real-questions set") |
+| `type` | `fact`, `procedure`, `depends-on-student`, `out-of-scope` or `year-sensitive` (the same section). An `out-of-scope` row has no `urls` and no `source_file`; every other row of a parallel set has one of the two |
 
 ## relevance-gate.jsonl
 
