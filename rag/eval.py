@@ -66,8 +66,6 @@ if TYPE_CHECKING:
     from pydantic import SecretStr
     from qdrant_client import QdrantClient
 
-    from rag.gold import GoldQuestion
-
 logger = logging.getLogger(__name__)
 
 ARTEFACT_DIR = Path("eval")
@@ -142,7 +140,7 @@ def code_identity() -> dict[str, Any]:
     # The artefacts of earlier runs wait uncommitted in their directory while
     # the next runs start; they are output, not code.
     status = run("status", "--porcelain", "--", ".", f":(exclude){ARTEFACT_DIR.as_posix()}")
-    return {"commit": commit, "dirty": bool(status)}
+    return {"commit": commit, "dirty": None if status is None else bool(status)}
 
 
 def server_identity(base_url: str, api_key: SecretStr) -> dict[str, Any]:
@@ -174,24 +172,26 @@ def server_answers(base_url: str, api_key: SecretStr, model: str) -> bool:
     return model in served
 
 
-def references_sha256(questions: Sequence[GoldQuestion]) -> str:
+def references_sha256(references: dict[str, str]) -> str:
     """One hash over the reference answers, which live outside git and are
     copied into each frozen answer: a launch that finds one rewritten belongs
     to another run."""
     digest = hashlib.sha256()
-    for reference in sorted({question.answer_ref for question in questions}):
-        digest.update(f"{reference} {sha256_of(Path(reference))}\n".encode())
+    for path in sorted(references):
+        text = hashlib.sha256(references[path].encode("utf-8")).hexdigest()
+        digest.update(f"{path} {text}\n".encode())
     return digest.hexdigest()
 
 
 def check_clean(code: dict[str, Any], partial: Path) -> None:
     """Uncommitted changes leave the commit the same however they change, so
     the rows of launches on them could be two versions' under one identity:
-    only a run on a clean commit goes on from a stopped launch."""
+    only a run on a clean commit goes on from a stopped launch, or ends one
+    early to go on later."""
     if code["dirty"] is not False:
         raise SystemExit(
-            f"{partial} holds rows of code with uncommitted changes, or outside git: "
-            "delete it to start over, and commit before a run that may stop"
+            "the code has uncommitted changes, or is outside git: a run that resumes "
+            f"or ends early runs on a clean commit (to start over, delete {partial})"
         )
 
 
@@ -378,6 +378,11 @@ def generate(args: argparse.Namespace) -> None:
     missing = missing_answer_refs(questions, Path())
     if missing:
         raise SystemExit(f"reference answers missing for {', '.join(missing)}")
+    # Read once, so that the hash the run is named by is of the text it copies.
+    references = {
+        question.answer_ref: Path(question.answer_ref).read_text(encoding="utf-8")
+        for question in questions
+    }
 
     run_id = args.run_id or "eval-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     print(f"run_id: {run_id}")
@@ -396,7 +401,7 @@ def generate(args: argparse.Namespace) -> None:
             "gold": {
                 "path": args.gold_file.as_posix(),
                 "sha256": sha256_of(args.gold_file),
-                "references": references_sha256(questions),
+                "references": references_sha256(references),
             },
             "index": {
                 "points": points,
@@ -426,10 +431,11 @@ def generate(args: argparse.Namespace) -> None:
             raise SystemExit(
                 f"{artefact_path} holds an earlier run: give this one another --run-id"
             )
+        if args.max_answers is not None or checkpoint.partial.exists():
+            check_clean(code, checkpoint.partial)
         rows = checkpoint.resume(header)
         resumed = len(rows)
         if resumed:
-            check_clean(code, checkpoint.partial)
             print(f"resumed {resumed}/{len(questions)} from {checkpoint.partial}")
         todo = [question for question in questions if question.id not in rows]
         dense = build_dense_encoder(args.dense_model)
@@ -489,7 +495,7 @@ def generate(args: argparse.Namespace) -> None:
                     id=question.id,
                     locale=question.locale,
                     question=question.question,
-                    reference=Path(question.answer_ref).read_text(encoding="utf-8"),
+                    reference=references[question.answer_ref],
                     contexts=contexts,
                     answer=text,
                     refused=refused,
@@ -579,10 +585,11 @@ def judge(args: argparse.Namespace) -> None:
             f"{path} holds RAGAS scores, which a judge without --ragas would drop: "
             "judge it with --ragas, or a copy under another run id"
         )
+    if args.max_answers is not None or checkpoint.partial.exists():
+        check_clean(code, checkpoint.partial)
     rows = checkpoint.resume(header)
     resumed = len(rows)
     if resumed:
-        check_clean(code, checkpoint.partial)
         print(f"resumed {resumed}/{len(frozen)} from {checkpoint.partial}")
     todo = [row for row in frozen if row.id not in rows]
     completer = JudgeCompleter(env.judge_base_url, env.judge_api_key, env.judge_model)
@@ -636,8 +643,9 @@ def judge(args: argparse.Namespace) -> None:
 
     if not asyncio.run(judge_all()):
         raise SystemExit(
-            f"the judge's server at {env.judge_base_url} does not answer: "
-            f"{len(rows)}/{len(frozen)} judged are kept, run the same command again once it is back"
+            f"the judge's server at {env.judge_base_url} does not answer, or serves no "
+            f"{env.judge_model}: {len(rows)}/{len(frozen)} judged are kept, "
+            "run the same command again once it serves it"
         )
     if len(rows) < len(frozen):
         print(f"judged {len(rows)}/{len(frozen)}: run the same command again to continue")
