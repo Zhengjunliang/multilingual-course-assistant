@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from pydantic import SecretStr
+from test_agent import ScriptedCompleter
 from test_answer import StubStreamer
 from test_index import StubDense, StubSparse, make_chunk
 from test_search import ORM_TEXT, TASSE_TEXT, TASSE_URL, KeywordReranker, make_web_chunk
@@ -24,6 +25,9 @@ from rag.index import WEB_COLLECTION, DenseEncoder, ensure_collection, index_chu
 RUN_ID = "eval-test"
 ARTEFACT = Path("eval") / f"{RUN_ID}.json"
 ANSWERS = Path("data/eval") / RUN_ID / "answers.jsonl"
+VERDICTS = ANSWERS.with_name("verdicts.jsonl")
+PERFECT = '{"reason": "It says what the reference says.", "verdict": "perfect"}'
+INCORRECT = '{"reason": "The reference names another year.", "verdict": "incorrect"}'
 # What StubStreamer answers, in English whatever the question's language.
 ANSWER = "An ORM maps objects to tables [1]"
 
@@ -239,7 +243,7 @@ def test_a_question_without_its_reference_answer_stops_the_run(run_dir: Path) ->
     assert not ARTEFACT.exists()
 
 
-class StubJudge:
+class StubMetrics:
     """Scores the Italian question faithful but irrelevant, and fails one call."""
 
     def __init__(self, base_url: str, api_key: SecretStr, model: str, dense: DenseEncoder) -> None:
@@ -258,19 +262,90 @@ class StubJudge:
         return dict.fromkeys(METRICS, 0.8)
 
 
-def test_judge_scores_the_frozen_answers_and_refuses_changed_ones(
+def judged_by(monkeypatch: pytest.MonkeyPatch, *replies: str) -> ScriptedCompleter:
+    """The judge's replies, one for each answer in the order it is asked."""
+    completer = ScriptedCompleter(replies)
+    monkeypatch.setattr("rag.judge.JudgeCompleter", lambda *args: completer)
+    return completer
+
+
+def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
     run_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """One verdict for each answer, its reason outside the artefact, and a
+    reply that is no verdict counted, never scored; RAGAS only when asked for."""
     generate()
-    monkeypatch.setattr("rag.judge.Judge", StubJudge)
+
+    def no_ragas(*args: object) -> None:
+        raise AssertionError("RAGAS runs under --ragas only")
+
+    monkeypatch.setattr("rag.judge.RagasMetrics", no_ragas)
+    completer = judged_by(monkeypatch, PERFECT, "The answer looks fine to me.")
     main(["judge", "--run-id", RUN_ID, "--revision", "judge123", "--quantisation", "awq"])
 
+    # The judge reads the question, the reference and the answer, each quoted.
+    assert completer.questions[0] == (
+        "Question:\n<quoted>\nWhat is an ORM?\n</quoted>\n\n"
+        "Reference answer:\n<quoted>\nReference for q001.\n</quoted>\n\n"
+        f"Response:\n<quoted>\n{ANSWER}\n</quoted>"
+    )
     artefact = json.loads(ARTEFACT.read_bytes())
     assert artefact["judge"]["revision"] == "judge123"
-    assert artefact["judge"]["ragas"] == version("ragas")
+    assert artefact["judge"]["ragas"] is None
     assert artefact["judge"]["sampling"]["extra_body"] == {
         "chat_template_kwargs": {"enable_thinking": False}
     }
+    assert artefact["questions"]["q001"]["verdict"] == "perfect"
+    assert artefact["questions"]["c001"]["verdict"] == "failed"
+    assert artefact["crag"] == {
+        "all": {
+            "all": {
+                "perfect": 1,
+                "acceptable": 0,
+                "missing": 0,
+                "incorrect": 0,
+                "failed": 1,
+                "score": 1.0,
+            },
+            "en": {
+                "perfect": 1,
+                "acceptable": 0,
+                "missing": 0,
+                "incorrect": 0,
+                "failed": 0,
+                "score": 1.0,
+            },
+            "it": {
+                "perfect": 0,
+                "acceptable": 0,
+                "missing": 0,
+                "incorrect": 0,
+                "failed": 1,
+                "score": None,
+            },
+        }
+    }
+    assert "generation" not in artefact
+    assert [json.loads(line) for line in VERDICTS.read_text(encoding="utf-8").splitlines()] == [
+        {"id": "q001", "verdict": "perfect", "reason": "It says what the reference says."},
+        {"id": "c001", "verdict": "failed", "reason": ""},
+    ]
+    assert "It says what the reference says." not in ARTEFACT.read_text(encoding="utf-8")
+    assert artefact["judge"]["verdicts"] == {
+        "path": VERDICTS.as_posix(),
+        "sha256": hashlib.sha256(VERDICTS.read_bytes()).hexdigest(),
+    }
+
+    # With --ragas the four metrics are scored beside the verdicts; a judge
+    # that answers nothing at all fails that verdict and the run goes on.
+    monkeypatch.setattr("rag.judge.RagasMetrics", StubMetrics)
+    judged_by(monkeypatch, INCORRECT)
+    main(["judge", "--run-id", RUN_ID, "--ragas"])
+
+    artefact = json.loads(ARTEFACT.read_bytes())
+    assert artefact["judge"]["ragas"] == version("ragas")
+    assert artefact["crag"]["all"]["all"]["score"] == -1.0
+    assert artefact["crag"]["all"]["it"]["failed"] == 1
     assert artefact["questions"]["c001"]["scores"]["context_recall"] == "failed"
     assert artefact["generation"]["context_recall"]["all"] == {
         "mean": 0.8,
@@ -282,6 +357,14 @@ def test_judge_scores_the_frozen_answers_and_refuses_changed_ones(
     assert artefact["flags"]["faithful_but_irrelevant"] == ["c001"]
     # The retrieval numbers `generate` wrote are still there.
     assert artefact["retrieval"]["rerank"]["all"]["hit@1"] == 2
+
+    # A run without --ragas leaves no metric of an earlier run under its identity.
+    judged_by(monkeypatch, PERFECT, PERFECT)
+    main(["judge", "--run-id", RUN_ID])
+    artefact = json.loads(ARTEFACT.read_bytes())
+    assert "generation" not in artefact
+    assert "scores" not in artefact["questions"]["c001"]
+    assert "faithful_but_irrelevant" not in artefact["flags"]
 
     ANSWERS.write_bytes(ANSWERS.read_bytes().replace(b"An ORM", b"A ORM"))
     with pytest.raises(SystemExit, match="changed since it was generated"):
@@ -302,17 +385,17 @@ def test_each_step_records_the_code_it_started_on(
             code["commit"] = "during-generate"
             return super().stream(messages)
 
-    class CommittingJudge(StubJudge):
-        async def score(
-            self, question: str, answer: str, contexts: list[str], reference: str
-        ) -> dict[str, float | str]:
+    class CommittingCompleter(ScriptedCompleter):
+        def complete(self, messages: Any) -> str:
             code["commit"] = "during-judge"
-            return await super().score(question, answer, contexts, reference)
+            return super().complete(messages)
 
     monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: CommittingStreamer())
     generate()
     code["commit"] = "judge-start"
-    monkeypatch.setattr("rag.judge.Judge", CommittingJudge)
+    monkeypatch.setattr(
+        "rag.judge.JudgeCompleter", lambda *args: CommittingCompleter([PERFECT, PERFECT])
+    )
     main(["judge", "--run-id", RUN_ID])
 
     artefact = json.loads(ARTEFACT.read_bytes())
@@ -334,8 +417,9 @@ def row(locale: str, rank: tuple[int | None, int | None], scores: Any, **extra: 
 
 def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
     """hit@k and MRR@10 by hand over the questions a page answers, a metric's
-    mean over the questions it scored beside why the others have none, and a
-    format check's passes over the answers it applies to."""
+    mean over the questions it scored beside why the others have none, a
+    format check's passes over the answers it applies to, and CRAG's counts
+    and score per type and per locale."""
     refused = dict.fromkeys(METRICS, "refused")
     artefact: dict[str, Any] = {
         "answers": {},
@@ -349,6 +433,8 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                     "context_precision": 0.5,
                     "context_recall": "failed",
                 },
+                type="fact",
+                verdict="perfect",
             ),
             "q2": row(
                 "en",
@@ -359,8 +445,18 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                     "context_precision": 1.0,
                     "context_recall": 1.0,
                 },
+                type="fact",
+                verdict="acceptable",
             ),
-            "q3": row("zh", (None, None), refused, refused=True, format={"language": None}),
+            "q3": row(
+                "zh",
+                (None, None),
+                refused,
+                refused=True,
+                format={"language": None},
+                type="year-sensitive",
+                verdict="missing",
+            ),
             "q4": row(
                 "zh",
                 (2, 3),
@@ -371,6 +467,8 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                     "context_recall": 0.5,
                 },
                 format={"language": False, "citations": False},
+                type="year-sensitive",
+                verdict="incorrect",
             ),
             # No page answers it: it has no rank, and is no miss.
             "q5": row(
@@ -380,6 +478,7 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                 refused=True,
                 type="out-of-scope",
                 format={"language": None},
+                verdict="failed",
             ),
         },
     }
@@ -417,6 +516,36 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
     }
     assert artefact["format"]["citations"]["all"] == {"passed": 4, "applicable": 5, "rate": 0.8}
     assert artefact["format"]["contacts"]["all"] == {"passed": 0, "applicable": 0, "rate": None}
+    assert list(artefact["crag"]) == ["all", "fact", "out-of-scope", "year-sensitive"]
+    assert artefact["crag"]["all"]["all"] == {
+        "perfect": 1,
+        "acceptable": 1,
+        "missing": 1,
+        "incorrect": 1,
+        "failed": 1,
+        "score": (1 + 0.5 + 0 - 1) / 4,
+    }
+    assert artefact["crag"]["all"]["en"]["score"] == 0.75
+    assert artefact["crag"]["fact"]["en"]["score"] == 0.75
+    assert artefact["crag"]["year-sensitive"]["zh"] == {
+        "perfect": 0,
+        "acceptable": 0,
+        "missing": 1,
+        "incorrect": 1,
+        "failed": 0,
+        "score": -0.5,
+    }
+    assert artefact["crag"]["out-of-scope"] == {
+        name: {
+            "perfect": 0,
+            "acceptable": 0,
+            "missing": 0,
+            "incorrect": 0,
+            "failed": 1,
+            "score": None,
+        }
+        for name in ("all", "en")
+    }
     assert artefact["flags"] == {
         "format": {
             "academic_year": [],

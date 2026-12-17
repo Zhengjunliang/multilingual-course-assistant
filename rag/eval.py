@@ -11,15 +11,17 @@ in the question, at temperature 0 and seed 0, and runs the format checks of
 rag/formatcheck.py on each answer. The answers, with their contexts and
 reference answers, are frozen in data/eval/<run_id>/answers.jsonl, outside
 git; the run's numbers and identity go to eval/<run_id>.json, in git, and
-hold no text. `judge` scores the frozen
-answers with RAGAS (rag/judge.py) and adds its numbers and identity to the
-same file.
+hold no text. `judge` gives each frozen answer one verdict on CRAG's four
+levels (rag/judge.py), the main score, summed per type and per locale, and
+with `--ragas` scores RAGAS's four metrics too; its numbers and identity go
+to the same file, and its reasons beside the answers.
 
 Each question's numbers are kept under `questions`; every block above them is
 summed from there, so the two steps cannot disagree about a total.
 
     uv run python -m rag.eval generate gold/smoke.jsonl --index-snapshot data/snapshots/<time>
     uv run python -m rag.eval judge --run-id <run_id>
+    uv run python -m rag.eval judge --run-id <run_id> --ragas
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ import subprocess
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -68,6 +70,17 @@ ARMS = ("rerank", "fusion")
 
 # The generator's decoding: greedy and seeded, so two runs can be compared.
 SAMPLING: dict[str, Any] = {"temperature": 0.0, "seed": 0}
+
+# CRAG's four levels and what each scores (Yang et al., arXiv 2406.04744,
+# section 4.1): a wrong answer costs what a right one earns, and none costs
+# nothing.
+Verdict = Literal["perfect", "acceptable", "missing", "incorrect"]
+CRAG_SCORES: dict[Verdict, float] = {
+    "perfect": 1.0,
+    "acceptable": 0.5,
+    "missing": 0.0,
+    "incorrect": -1.0,
+}
 
 # The four RAGAS metrics, under the names the artefact gives them.
 METRICS = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
@@ -210,6 +223,26 @@ def by_locale(
     return {name: summarise([read(row) for row in group]) for name, group in groups.items()}
 
 
+def by_type(
+    questions: dict[str, Any], summarise: Callable[[dict[str, Any]], Any]
+) -> dict[str, Any]:
+    """`summarise` over every question, then over each type's alone; a set
+    whose rows declare no type has the first alone."""
+    types = sorted({row["type"] for row in questions.values() if row["type"] is not None})
+    groups = {"all": questions} | {
+        name: {key: row for key, row in questions.items() if row["type"] == name} for name in types
+    }
+    return {name: summarise(group) for name, group in groups.items()}
+
+
+def verdict_summary(verdicts: list[Any]) -> dict[str, Any]:
+    """The count of each level and the mean score of the answers the judge
+    gave one; a verdict it failed to give is counted and scores nothing."""
+    counts: dict[str, Any] = {level: verdicts.count(level) for level in (*CRAG_SCORES, "failed")}
+    scores = [CRAG_SCORES[verdict] for verdict in verdicts if verdict in CRAG_SCORES]
+    return counts | {"score": sum(scores) / len(scores) if scores else None}
+
+
 def check_summary(results: list[Any]) -> dict[str, Any]:
     """A format check's passes over the answers it applies to."""
     applicable = [result for result in results if result is not None]
@@ -260,6 +293,10 @@ def summarise(artefact: dict[str, Any]) -> None:
             for check in CHECKS
         }
     }
+    if all("verdict" in row for row in questions.values()):
+        artefact["crag"] = by_type(
+            questions, lambda group: by_locale(group, verdict_summary, lambda row: row["verdict"])
+        )
     if all("scores" in row for row in questions.values()):
         artefact["generation"] = {
             metric: by_locale(questions, metric_summary, score_of(metric)) for metric in METRICS
@@ -420,8 +457,7 @@ def generate(args: argparse.Namespace) -> None:
 
 def judge(args: argparse.Namespace) -> None:
     from config.env import env
-    from rag.index import build_dense_encoder
-    from rag.judge import JUDGE_SAMPLING, Judge
+    from rag.judge import JUDGE_SAMPLING, JudgeCompleter, RagasMetrics, grade
 
     code = code_identity()
     path = ARTEFACT_DIR / f"{args.run_id}.json"
@@ -436,26 +472,56 @@ def judge(args: argparse.Namespace) -> None:
         for line in answers_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    scorer = Judge(
-        env.judge_base_url,
-        env.judge_api_key,
-        env.judge_model,
-        build_dense_encoder(artefact["retrieval_settings"]["dense_model"]),
-    )
+    # The judge's numbers are one run's: what an earlier run left would stand
+    # under this run's identity.
+    artefact.pop("generation", None)
+    for numbers in artefact["questions"].values():
+        numbers.pop("verdict", None)
+        numbers.pop("scores", None)
+    completer = JudgeCompleter(env.judge_base_url, env.judge_api_key, env.judge_model)
+    metrics = None
+    if args.ragas:
+        from rag.index import build_dense_encoder
+
+        metrics = RagasMetrics(
+            env.judge_base_url,
+            env.judge_api_key,
+            env.judge_model,
+            build_dense_encoder(artefact["retrieval_settings"]["dense_model"]),
+        )
+    verdicts: list[dict[str, str]] = []
 
     async def score_all() -> None:
         # One question at a time, as the generator answered: the judge's server
         # runs one sequence at a time for the run to repeat.
         for row in frozen:
-            scores = (
-                dict.fromkeys(METRICS, "refused")
-                if row.refused
-                else await scorer.score(row.question, row.answer, row.contexts, row.reference)
+            numbers = artefact["questions"][row.id]
+            # A refusal is graded like any answer: right where no page answers.
+            reply = grade(completer, row.question, row.answer, row.reference)
+            numbers["verdict"] = reply.verdict if reply else "failed"
+            verdicts.append(
+                {
+                    "id": row.id,
+                    "verdict": numbers["verdict"],
+                    "reason": reply.reason if reply else "",
+                }
             )
-            artefact["questions"][row.id]["scores"] = scores
-            print(f"{row.id} {scores}")
+            print(f"{row.id} {numbers['verdict']}")
+            if metrics is not None:
+                numbers["scores"] = (
+                    dict.fromkeys(METRICS, "refused")
+                    if row.refused
+                    else await metrics.score(row.question, row.answer, row.contexts, row.reference)
+                )
+                print(f"{row.id} {numbers['scores']}")
 
     asyncio.run(score_all())
+    # A verdict's reason can quote the answer, and the answer its excerpts:
+    # beside the answers, outside git.
+    verdicts_path = answers_path.with_name("verdicts.jsonl")
+    verdicts_path.write_bytes(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in verdicts).encode("utf-8")
+    )
     artefact["judged_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     artefact["judge"] = {
         "code": code,
@@ -464,7 +530,8 @@ def judge(args: argparse.Namespace) -> None:
         "quantisation": args.quantisation,
         "server": server_identity(env.judge_base_url, env.judge_api_key),
         "sampling": JUDGE_SAMPLING,
-        "ragas": version("ragas"),
+        "verdicts": {"path": verdicts_path.as_posix(), "sha256": sha256_of(verdicts_path)},
+        "ragas": version("ragas") if args.ragas else None,
     }
     summarise(artefact)
     print(f"artefact: {write_artefact(artefact)}")
@@ -499,8 +566,13 @@ def main(argv: list[str] | None = None) -> None:
         help="narrow web retrieval to a single ingest run",
     )
 
-    second = steps.add_parser("judge", help="score a generated run's frozen answers")
+    second = steps.add_parser("judge", help="grade a generated run's frozen answers")
     second.add_argument("--run-id", required=True)
+    second.add_argument(
+        "--ragas",
+        action="store_true",
+        help="score RAGAS's four metrics too: on a baseline and at the end of a line of changes",
+    )
 
     # A served model reports its name but not its weights: the revision and the
     # quantisation are recorded as the operator states them.
