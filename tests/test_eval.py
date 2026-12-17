@@ -102,6 +102,7 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr("rag.eval.build_reranker", lambda model_name: KeywordReranker())
     monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: StubStreamer())
     monkeypatch.setattr("rag.eval.server_identity", lambda *args: {"version": "stub"})
+    monkeypatch.setattr("rag.eval.server_answers", lambda *args: True)
     return tmp_path
 
 
@@ -358,14 +359,6 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
     # The retrieval numbers `generate` wrote are still there.
     assert artefact["retrieval"]["rerank"]["all"]["hit@1"] == 2
 
-    # A run without --ragas leaves no metric of an earlier run under its identity.
-    judged_by(monkeypatch, PERFECT, PERFECT)
-    main(["judge", "--run-id", RUN_ID])
-    artefact = json.loads(ARTEFACT.read_bytes())
-    assert "generation" not in artefact
-    assert "scores" not in artefact["questions"]["c001"]
-    assert "faithful_but_irrelevant" not in artefact["flags"]
-
     ANSWERS.write_bytes(ANSWERS.read_bytes().replace(b"An ORM", b"A ORM"))
     with pytest.raises(SystemExit, match="changed since it was generated"):
         main(["judge", "--run-id", RUN_ID])
@@ -401,6 +394,133 @@ def test_each_step_records_the_code_it_started_on(
     artefact = json.loads(ARTEFACT.read_bytes())
     assert artefact["code"] == {"commit": "generate-start", "dirty": False}
     assert artefact["judge"]["code"] == {"commit": "judge-start", "dirty": False}
+
+
+def test_a_run_in_pieces_ends_as_a_run_in_one(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--max-answers` ends a launch early, and the same command goes on from
+    there: the pieces add up to the numbers and files of one launch."""
+    generate()
+    judged_by(monkeypatch, PERFECT, INCORRECT)
+    main(["judge", "--run-id", RUN_ID])
+    whole = json.loads(ARTEFACT.read_bytes())
+
+    pieces = ["--qdrant", "qdrant", "--run-id", "eval-pieces", "--max-answers", "1"]
+    main(["generate", "gold.jsonl", *pieces])
+    assert "generated 1/2: run the same command again to continue" in capsys.readouterr().out
+    assert not Path("eval/eval-pieces.json").exists()
+    main(["generate", "gold.jsonl", *pieces])
+    judged_by(monkeypatch, PERFECT)
+    main(["judge", *pieces[2:]])
+    assert "judged 1/2: run the same command again to continue" in capsys.readouterr().out
+    judged_by(monkeypatch, INCORRECT)
+    main(["judge", *pieces[2:]])
+
+    split = json.loads(Path("eval/eval-pieces.json").read_bytes())
+    for block in ("questions", "retrieval", "format", "flags", "crag"):
+        assert split[block] == whole[block]
+    assert split["answers"]["sha256"] == whole["answers"]["sha256"]
+    assert Path(split["judge"]["verdicts"]["path"]).read_bytes() == VERDICTS.read_bytes()
+    assert (whole["resumed"], whole["judge"]["resumed"]) == (0, 0)
+    assert (split["resumed"], split["judge"]["resumed"]) == (1, 1)
+
+
+def test_a_stopped_launch_goes_on_from_its_last_whole_row(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A launch that stops mid-run keeps the rows it finished; a line it was
+    writing when it stopped is cut off, and its row is done again."""
+
+    class StoppingStreamer(StubStreamer):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = 0
+
+        def stream(self, messages: Any) -> Any:
+            self.calls += 1
+            if self.calls == 2:
+                raise ConnectionError("the server went away")
+            return super().stream(messages)
+
+    monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: StoppingStreamer())
+    with pytest.raises(ConnectionError):
+        generate()
+    partial = ANSWERS.with_name("generate.partial.jsonl")
+    with partial.open("ab") as file:
+        file.write(b'{"id": "c001", "answer": {"id": "c0')
+
+    monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: StubStreamer())
+    generate()
+    assert not partial.exists()
+    done = ANSWERS.with_name("generate.done.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line).get("id") for line in done] == [None, "q001", "c001"]
+    assert [json.loads(line)["id"] for line in ANSWERS.read_text("utf-8").splitlines()] == [
+        "q001",
+        "c001",
+    ]
+    assert json.loads(ARTEFACT.read_bytes())["resumed"] == 1
+
+
+def test_a_checkpoint_of_another_setup_or_with_a_row_twice_is_refused(run_dir: Path) -> None:
+    """Rows of two setups would be summed as one run's."""
+    generate("--max-answers", "1")
+    with pytest.raises(SystemExit, match="written under another system"):
+        generate("--revision", "other")
+
+    partial = ANSWERS.with_name("generate.partial.jsonl")
+    lines = partial.read_bytes().splitlines(keepends=True)
+    partial.write_bytes(b"".join([*lines, lines[1]]))
+    with pytest.raises(SystemExit, match="q001 twice"):
+        generate()
+
+
+def test_a_finished_run_is_left_as_it_is(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The same command after the end changes no file; a run id an earlier
+    run's artefact holds is refused, and so is a judge without --ragas that
+    would drop RAGAS's scores."""
+    generate()
+    monkeypatch.setattr("rag.judge.RagasMetrics", StubMetrics)
+    judged_by(monkeypatch, PERFECT, PERFECT)
+    main(["judge", "--run-id", RUN_ID, "--ragas"])
+    with pytest.raises(SystemExit, match="would drop"):
+        main(["judge", "--run-id", RUN_ID])
+
+    files = {path: path.read_bytes() for path in [ARTEFACT, *ANSWERS.parent.iterdir()]}
+    capsys.readouterr()
+    generate()
+    main(["judge", "--run-id", RUN_ID, "--ragas"])
+    assert capsys.readouterr().out.count(f"{RUN_ID}: complete") == 2
+    assert {path: path.read_bytes() for path in [ARTEFACT, *ANSWERS.parent.iterdir()]} == files
+
+    Path("eval/eval-earlier.json").write_text("{}\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="holds an earlier run"):
+        main(["generate", "gold.jsonl", "--qdrant", "qdrant", "--run-id", "eval-earlier"])
+
+
+def test_a_judge_whose_server_is_gone_stops_and_keeps_its_rows(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed verdict from a server that no longer answers stops the run, the
+    verdicts before it kept; the same command, once the server is back, asks
+    the judge only about the rest."""
+    generate()
+    monkeypatch.setattr("rag.eval.server_answers", lambda *args: False)
+    judged_by(monkeypatch, PERFECT, "<html>502 Bad Gateway</html>")
+    with pytest.raises(SystemExit, match="does not answer"):
+        main(["judge", "--run-id", RUN_ID])
+    assert "verdict" not in json.loads(ARTEFACT.read_bytes())["questions"]["q001"]
+
+    monkeypatch.setattr("rag.eval.server_answers", lambda *args: True)
+    completer = judged_by(monkeypatch, INCORRECT)
+    main(["judge", "--run-id", RUN_ID])
+    assert len(completer.questions) == 1
+    artefact = json.loads(ARTEFACT.read_bytes())
+    assert artefact["questions"]["q001"]["verdict"] == "perfect"
+    assert artefact["questions"]["c001"]["verdict"] == "incorrect"
+    assert artefact["judge"]["resumed"] == 1
 
 
 def row(locale: str, rank: tuple[int | None, int | None], scores: Any, **extra: Any) -> Any:

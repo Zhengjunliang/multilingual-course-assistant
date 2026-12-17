@@ -19,9 +19,18 @@ to the same file, and its reasons beside the answers.
 Each question's numbers are kept under `questions`; every block above them is
 summed from there, so the two steps cannot disagree about a total.
 
+A step takes hours on a shared server, and either can stop: each keeps its
+finished rows as it goes (rag/checkpoint.py), so the same command, run again,
+goes on from the last whole row, and `--max-answers N` ends a launch after N
+rows, for a run judged in pieces between other users' jobs. A judge whose
+server stops answering stops too, its rows kept, instead of failing every
+verdict after it. Run again once finished, a step leaves the run alone;
+`generate` refuses a run id whose artefact holds an earlier run, and `judge`
+without `--ragas` an artefact holding RAGAS scores, which it would drop.
+
     uv run python -m rag.eval generate gold/smoke.jsonl --index-snapshot data/snapshots/<time>
     uv run python -m rag.eval judge --run-id <run_id>
-    uv run python -m rag.eval judge --run-id <run_id> --ragas
+    uv run python -m rag.eval judge --run-id <run_id> --ragas --max-answers 50
 """
 
 from __future__ import annotations
@@ -33,6 +42,7 @@ import json
 import logging
 import shutil
 import subprocess
+from contextlib import closing
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -41,6 +51,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import httpx
 from pydantic import BaseModel, ConfigDict
 
+from rag.checkpoint import Checkpoint
 from rag.chunk import detect_locale
 from rag.formatcheck import CHECKS, run_checks
 from rag.gold import EVAL_SCOPE, first_hit_rank, load_gold, missing_answer_refs
@@ -144,6 +155,17 @@ def server_identity(base_url: str, api_key: SecretStr) -> dict[str, Any]:
         if reply.is_success:
             return {"version": reply.json().get("version")}
     return {"version": None}
+
+
+def server_answers(base_url: str, api_key: SecretStr) -> bool:
+    """Whether the OpenAI-compatible server lists its models: after a failed
+    verdict, it tells a bad reply from a server gone."""
+    headers = {"Authorization": f"Bearer {api_key.get_secret_value()}"}
+    try:
+        reply = httpx.get(base_url.rstrip("/") + "/models", headers=headers, timeout=10.0)
+    except httpx.HTTPError:
+        return False
+    return reply.is_success
 
 
 def index_identity(client: QdrantClient) -> dict[str, Any]:
@@ -332,127 +354,153 @@ def generate(args: argparse.Namespace) -> None:
 
     run_id = args.run_id or "eval-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     print(f"run_id: {run_id}")
-    client = open_client(args.qdrant)
-    points = index_identity(client)
-    snapshot = (
-        snapshot_identity(args.index_snapshot, points) if args.index_snapshot is not None else None
-    )
-    dense = build_dense_encoder(args.dense_model)
-    sparse = build_sparse_encoder()
-    reranker = build_reranker(args.rerank_model)
-    streamer = build_streamer(env.llm_base_url, env.llm_api_key, env.llm_model, **SAMPLING)
-
-    rows: dict[str, Any] = {}
-    frozen: list[FrozenAnswer] = []
-    for question in questions:
-        common: dict[str, Any] = {
-            "scope": EVAL_SCOPE,
-            "collections": (question.target,),
-            "ingest_source": args.ingest_source,
-            "ingest_run_id": args.snapshot,
-        }
-        rank = {
-            arm: first_hit_rank(
-                question,
-                search(
-                    client,
-                    question.question,
-                    dense,
-                    sparse,
-                    arm_reranker,
-                    limit=RANK_DEPTH,
-                    **common,
-                ),
-            )
-            if question.answerable
-            else None
-            for arm, arm_reranker in zip(ARMS, (reranker, None), strict=True)
-        }
-        hits = search(
-            client,
-            question.question,
-            dense,
-            sparse,
-            reranker,
-            limit=TOP_K,
-            min_score=RELEVANCE_CUTOFF,
-            **common,
-        )
-        with trace(
-            "eval",
-            metadata={"run_id": run_id, "question_id": question.id},
-            input=question.question,
-        ) as observation:
-            # The site has the question's text and no label: the language it
-            # detects there is the one it asks the answer in.
-            asked_in = detect_locale(question.question)
-            text = "".join(answer(question.question, hits, streamer, asked_in))
-            observation.update(output=text)
-        contexts = [hit.chunk.text for hit in hits]
-        refused = not hits
-        frozen.append(
-            FrozenAnswer(
-                id=question.id,
-                locale=question.locale,
-                question=question.question,
-                reference=Path(question.answer_ref).read_text(encoding="utf-8"),
-                contexts=contexts,
-                answer=text,
-                refused=refused,
-            )
-        )
-        rows[question.id] = {
-            "locale": question.locale,
-            "base": question.base,
-            "type": question.type,
-            "rank": rank,
-            "refused": refused,
-            "format": run_checks(
-                text,
-                locale=question.locale,
-                question_type=question.type,
-                contexts=contexts,
-                refused=refused,
-            ),
-        }
-        print(f"{question.id} rerank {rank['rerank']} fusion {rank['fusion']}")
-    client.close()
-
     answers_path = ANSWERS_DIR / run_id / "answers.jsonl"
-    answers_path.parent.mkdir(parents=True, exist_ok=True)
+    artefact_path = ARTEFACT_DIR / f"{run_id}.json"
+    checkpoint = Checkpoint(answers_path.parent, "generate")
+    with closing(open_client(args.qdrant)) as client:
+        points = index_identity(client)
+        snapshot = (
+            snapshot_identity(args.index_snapshot, points)
+            if args.index_snapshot is not None
+            else None
+        )
+        header: dict[str, Any] = {
+            "code": code,
+            "gold": {"path": args.gold_file.as_posix(), "sha256": sha256_of(args.gold_file)},
+            "index": {
+                "points": points,
+                "snapshot": snapshot,
+                "ingest_source": args.ingest_source,
+                "ingest_run_id": args.snapshot,
+            },
+            "retrieval_settings": {
+                "dense_model": args.dense_model,
+                "rerank_model": args.rerank_model,
+                "rank_depth": RANK_DEPTH,
+                "top_k": TOP_K,
+                "relevance_cutoff": RELEVANCE_CUTOFF,
+            },
+            "system": {
+                "model": env.llm_model,
+                "revision": args.revision,
+                "quantisation": args.quantisation,
+                "server": server_identity(env.llm_base_url, env.llm_api_key),
+                "sampling": SAMPLING,
+            },
+        }
+        if checkpoint.complete(header):
+            print(f"{run_id}: complete")
+            return
+        if artefact_path.exists() and not checkpoint.partial.exists():
+            raise SystemExit(
+                f"{artefact_path} holds an earlier run: give this one another --run-id"
+            )
+        rows = checkpoint.resume(header)
+        resumed = len(rows)
+        if resumed:
+            print(f"resumed {resumed}/{len(questions)} from {checkpoint.partial}")
+        todo = [question for question in questions if question.id not in rows]
+        dense = build_dense_encoder(args.dense_model)
+        sparse = build_sparse_encoder()
+        reranker = build_reranker(args.rerank_model)
+        streamer = build_streamer(env.llm_base_url, env.llm_api_key, env.llm_model, **SAMPLING)
+
+        for question in todo[: args.max_answers]:
+            common: dict[str, Any] = {
+                "scope": EVAL_SCOPE,
+                "collections": (question.target,),
+                "ingest_source": args.ingest_source,
+                "ingest_run_id": args.snapshot,
+            }
+            rank = {
+                arm: first_hit_rank(
+                    question,
+                    search(
+                        client,
+                        question.question,
+                        dense,
+                        sparse,
+                        arm_reranker,
+                        limit=RANK_DEPTH,
+                        **common,
+                    ),
+                )
+                if question.answerable
+                else None
+                for arm, arm_reranker in zip(ARMS, (reranker, None), strict=True)
+            }
+            hits = search(
+                client,
+                question.question,
+                dense,
+                sparse,
+                reranker,
+                limit=TOP_K,
+                min_score=RELEVANCE_CUTOFF,
+                **common,
+            )
+            with trace(
+                "eval",
+                metadata={"run_id": run_id, "question_id": question.id},
+                input=question.question,
+            ) as observation:
+                # The site has the question's text and no label: the language it
+                # detects there is the one it asks the answer in.
+                asked_in = detect_locale(question.question)
+                text = "".join(answer(question.question, hits, streamer, asked_in))
+                observation.update(output=text)
+            contexts = [hit.chunk.text for hit in hits]
+            refused = not hits
+            row = {
+                "id": question.id,
+                "answer": FrozenAnswer(
+                    id=question.id,
+                    locale=question.locale,
+                    question=question.question,
+                    reference=Path(question.answer_ref).read_text(encoding="utf-8"),
+                    contexts=contexts,
+                    answer=text,
+                    refused=refused,
+                ).model_dump(),
+                "numbers": {
+                    "locale": question.locale,
+                    "base": question.base,
+                    "type": question.type,
+                    "rank": rank,
+                    "refused": refused,
+                    "format": run_checks(
+                        text,
+                        locale=question.locale,
+                        question_type=question.type,
+                        contexts=contexts,
+                        refused=refused,
+                    ),
+                },
+            }
+            checkpoint.append(row)
+            rows[question.id] = row
+            print(f"{question.id} rerank {rank['rerank']} fusion {rank['fusion']}")
+
+    if len(rows) < len(questions):
+        print(f"generated {len(rows)}/{len(questions)}: run the same command again to continue")
+        return
     answers_path.write_bytes(
-        "".join(row.model_dump_json() + "\n" for row in frozen).encode("utf-8")
+        "".join(
+            FrozenAnswer.model_validate(rows[question.id]["answer"]).model_dump_json() + "\n"
+            for question in questions
+        ).encode("utf-8")
     )
     artefact: dict[str, Any] = {
         "run_id": run_id,
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "code": code,
-        "gold": {"path": args.gold_file.as_posix(), "sha256": sha256_of(args.gold_file)},
-        "index": {
-            "points": points,
-            "snapshot": snapshot,
-            "ingest_source": args.ingest_source,
-            "ingest_run_id": args.snapshot,
-        },
-        "retrieval_settings": {
-            "dense_model": args.dense_model,
-            "rerank_model": args.rerank_model,
-            "rank_depth": RANK_DEPTH,
-            "top_k": TOP_K,
-            "relevance_cutoff": RELEVANCE_CUTOFF,
-        },
-        "system": {
-            "model": env.llm_model,
-            "revision": args.revision,
-            "quantisation": args.quantisation,
-            "server": server_identity(env.llm_base_url, env.llm_api_key),
-            "sampling": SAMPLING,
-        },
+        **header,
+        "resumed": resumed,
         "answers": {"path": answers_path.as_posix(), "sha256": sha256_of(answers_path)},
-        "questions": rows,
+        "questions": {question.id: rows[question.id]["numbers"] for question in questions},
     }
     summarise(artefact)
     print(f"artefact: {write_artefact(artefact)}")
+    checkpoint.finish()
 
 
 def judge(args: argparse.Namespace) -> None:
@@ -472,12 +520,30 @@ def judge(args: argparse.Namespace) -> None:
         for line in answers_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    # The judge's numbers are one run's: what an earlier run left would stand
-    # under this run's identity.
-    artefact.pop("generation", None)
-    for numbers in artefact["questions"].values():
-        numbers.pop("verdict", None)
-        numbers.pop("scores", None)
+    identity: dict[str, Any] = {
+        "code": code,
+        "model": env.judge_model,
+        "revision": args.revision,
+        "quantisation": args.quantisation,
+        "server": server_identity(env.judge_base_url, env.judge_api_key),
+        "sampling": JUDGE_SAMPLING,
+        "ragas": version("ragas") if args.ragas else None,
+    }
+    header = identity | {"answers": artefact["answers"]["sha256"]}
+    checkpoint = Checkpoint(answers_path.parent, "judge-ragas" if args.ragas else "judge-crag")
+    if checkpoint.complete(header):
+        print(f"{args.run_id}: complete")
+        return
+    if not args.ragas and any("scores" in row for row in artefact["questions"].values()):
+        raise SystemExit(
+            f"{path} holds RAGAS scores, which a judge without --ragas would drop: "
+            "judge it with --ragas, or a copy under another run id"
+        )
+    rows = checkpoint.resume(header)
+    resumed = len(rows)
+    if resumed:
+        print(f"resumed {resumed}/{len(frozen)} from {checkpoint.partial}")
+    todo = [row for row in frozen if row.id not in rows]
     completer = JudgeCompleter(env.judge_base_url, env.judge_api_key, env.judge_model)
     metrics = None
     if args.ragas:
@@ -489,52 +555,76 @@ def judge(args: argparse.Namespace) -> None:
             env.judge_model,
             build_dense_encoder(artefact["retrieval_settings"]["dense_model"]),
         )
-    verdicts: list[dict[str, str]] = []
 
-    async def score_all() -> None:
+    async def judge_all() -> bool:
+        """False when the server stopped answering."""
         # One question at a time, as the generator answered: the judge's server
         # runs one sequence at a time for the run to repeat.
-        for row in frozen:
-            numbers = artefact["questions"][row.id]
+        for frozen_answer in todo[: args.max_answers]:
             # A refusal is graded like any answer: right where no page answers.
-            reply = grade(completer, row.question, row.answer, row.reference)
-            numbers["verdict"] = reply.verdict if reply else "failed"
-            verdicts.append(
-                {
-                    "id": row.id,
-                    "verdict": numbers["verdict"],
-                    "reason": reply.reason if reply else "",
-                }
+            reply = grade(
+                completer, frozen_answer.question, frozen_answer.answer, frozen_answer.reference
             )
-            print(f"{row.id} {numbers['verdict']}")
+            row: dict[str, Any] = {
+                "id": frozen_answer.id,
+                "verdict": reply.verdict if reply else "failed",
+                "reason": reply.reason if reply else "",
+            }
             if metrics is not None:
-                numbers["scores"] = (
+                row["scores"] = (
                     dict.fromkeys(METRICS, "refused")
-                    if row.refused
-                    else await metrics.score(row.question, row.answer, row.contexts, row.reference)
+                    if frozen_answer.refused
+                    else await metrics.score(
+                        frozen_answer.question,
+                        frozen_answer.answer,
+                        frozen_answer.contexts,
+                        frozen_answer.reference,
+                    )
                 )
-                print(f"{row.id} {numbers['scores']}")
+            failed = row["verdict"] == "failed" or "failed" in row.get("scores", {}).values()
+            if failed and not server_answers(env.judge_base_url, env.judge_api_key):
+                return False
+            checkpoint.append(row)
+            rows[frozen_answer.id] = row
+            # The count only: the verdicts stay unseen until the answers they
+            # are measured against are labelled (gold/README.md).
+            print(f"judged {len(rows)}/{len(frozen)}")
+        return True
 
-    asyncio.run(score_all())
+    if not asyncio.run(judge_all()):
+        raise SystemExit(
+            f"the judge's server at {env.judge_base_url} does not answer: "
+            f"{len(rows)}/{len(frozen)} judged are kept, run the same command again once it is back"
+        )
+    if len(rows) < len(frozen):
+        print(f"judged {len(rows)}/{len(frozen)}: run the same command again to continue")
+        return
+    for frozen_answer in frozen:
+        numbers = artefact["questions"][frozen_answer.id]
+        numbers["verdict"] = rows[frozen_answer.id]["verdict"]
+        if args.ragas:
+            numbers["scores"] = rows[frozen_answer.id]["scores"]
     # A verdict's reason can quote the answer, and the answer its excerpts:
     # beside the answers, outside git.
     verdicts_path = answers_path.with_name("verdicts.jsonl")
     verdicts_path.write_bytes(
-        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in verdicts).encode("utf-8")
+        "".join(
+            json.dumps(
+                {key: rows[frozen_answer.id][key] for key in ("id", "verdict", "reason")},
+                ensure_ascii=False,
+            )
+            + "\n"
+            for frozen_answer in frozen
+        ).encode("utf-8")
     )
     artefact["judged_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    artefact["judge"] = {
-        "code": code,
-        "model": env.judge_model,
-        "revision": args.revision,
-        "quantisation": args.quantisation,
-        "server": server_identity(env.judge_base_url, env.judge_api_key),
-        "sampling": JUDGE_SAMPLING,
+    artefact["judge"] = identity | {
         "verdicts": {"path": verdicts_path.as_posix(), "sha256": sha256_of(verdicts_path)},
-        "ragas": version("ragas") if args.ragas else None,
+        "resumed": resumed,
     }
     summarise(artefact)
     print(f"artefact: {write_artefact(artefact)}")
+    checkpoint.finish()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -574,13 +664,22 @@ def main(argv: list[str] | None = None) -> None:
         help="score RAGAS's four metrics too: on a baseline and at the end of a line of changes",
     )
 
-    # A served model reports its name but not its weights: the revision and the
-    # quantisation are recorded as the operator states them.
     for step in (first, second):
+        # A served model reports its name but not its weights: the revision and
+        # the quantisation are recorded as the operator states them.
         step.add_argument("--revision", default=None, help="the served model's HF revision")
         step.add_argument("--quantisation", default=None, help="e.g. fp16, awq")
+        step.add_argument(
+            "--max-answers",
+            type=int,
+            default=None,
+            metavar="N",
+            help="end this launch after N answers; the same command again goes on from there",
+        )
 
     args = parser.parse_args(argv)
+    if args.max_answers is not None and args.max_answers < 1:
+        parser.error("--max-answers must be at least 1")
     configure_cli_logging()
     if args.step == "generate":
         generate(args)
