@@ -2,6 +2,55 @@
 
 What was measured, on which data and with which command, and the problems met along the way. One entry per date, newest first; each entry's *Reproducibility* section says how its numbers were produced, and what of that was not kept. Decisions are owned by [decisions.md](decisions.md); the thesis chapter on experiments is written from this log (`#42`).
 
+## 2026-12-16 — The crawl of 2026-12-15 indexed on targaryen: 72,054 points in 7 hours, once four images stored as pages were taken out and ten refused files indexed
+
+`#19`. The run `crawl-20261215-221634` of the entry of 2026-12-15, parsed, chunked and indexed into a new `unifi_web` beside the course material of snapshot `20261119-133451` (`slides` only), then saved as one snapshot of both collections: the index the baseline of the real-questions set runs on.
+
+### 1. The run
+
+| Step | Result | Time |
+| --- | --- | --- |
+| Parse (`rag.webparse`, GPU) | 3038 of 3038 items, none failed | 16,998 s (4.7 h) |
+| Chunk (`rag.chunk`, CPU) | 3038 of 3038 files, 83,454 chunks | 1447 s |
+| Index (`rag.index`, GPU) | 3028 of 3038 files, 70,825 points | 6214 s (1.7 h) |
+| Snapshot (`rag.snapshot`) | `20261216-153744` | 42 s |
+
+Every step ran on targaryen, a Dream Machine of MICC with two RTX 2080 Ti of 11 GB (driver 550.163.01), the parse and the index on one card: 412 minutes from start to end. `slides` was restored with its 2669 points, none differing.
+
+The PDFs took 16,573 of the parse's 16,998 seconds: 974 of them at 17.0 s each on average and at most 203 s, against 0.17 s for an HTML page. The first 664 PDFs took 22.9 s each and the last 310 took 4.5 s each. The index slowed down as it went: 1.54 s a file over its first 13 minutes, 2.14 s over the next 41 and 2.42 s over the next 30. The cause of neither was looked into.
+
+### 2. What the first index lost, and the patch
+
+Qdrant refused 10 of the 3038 files at the upsert; `rag.index` went on and reported them.
+
+- **Seven files without a chunk**, refused as an *Empty update request*: four PDFs of the engineering site (a scholarship notice, the algorithm of a degree's final mark, a laboratory flyer and a news attachment) and three pages of `www.unifi.it`: `/it/studia-con-noi/accesso-e-iscrizioni/incentivi-e-borse/borse-e-agevolazioni`, `/en/node/6567` and `/en/sitemap`. Why their parse gave no text was not looked into.
+- **Three files over Qdrant's 32 MiB request limit**, sent as one request each of 41, 60 and 165 MB: the engineering school's joint-committee report for 2024 (`Relazione Annuale CPDS 2024.pdf`, 1968 chunks) and two images.
+
+Four of the run's 2064 pages are images, two PNG and two JPEG under the engineering site's `/upload/`, linked from its pages: the crawl stored any type but `application/*`, and stored them as HTML. Parsed as HTML their bytes gave 437, 302, 2815 and 7815 chunks; the first two were indexed, 739 points, and the last two were refused for their size.
+
+Two commits of the branch fix the causes: *fix(crawl): only a PDF or an HTML page is stored, by its declared type*, and *fix(index): a document is upserted in batches, and an empty one sends nothing*, 256 points to a request. A patch run on the second restored snapshot `20261216-153744`, deleted the images' 739 points, moved their parsed and chunk files out of the run's directories, indexed the eight files left out (the report's 1968 chunks, and seven files of none) and took a new snapshot, in 3 minutes.
+
+### 3. The index
+
+| Collection | Points | Bytes | sha256 |
+| --- | --- | --- | --- |
+| `slides` | 2669 | 773,996,032 | `d8bcd4dafb334713e0565b7077fe87af816f316283041110f2ec8fb52b9bec35` |
+| `unifi_web` | 72,054 | 900,048,384 | `acba4340e9047e2c9310747aceb4f55845a4289193de4b807d206ea33bf8e58f` |
+
+Snapshot `20261216-165050`, Qdrant 1.19.1, copied to the laptop and checked against its manifest. `unifi_web` holds 3024 (URL, source) pairs: the run's 3038 items less the four images, the seven files without a chunk, and three copies. The three files the entry of 2026-12-15 found stored twice, under two URLs each, are PDFs of international mobility (a list of ISCED codes, a traineeship agreement and a FAQ). A chunk's id follows the content, not the URL, so each copy's points took the ids of its twin's, 31 points in all, and carry the URL of the copy indexed last: the 72,085 chunks of the files indexed give 72,054 points.
+
+### Reproducibility
+
+```bash
+uv run python -m rag.webparse data/webcorpus/crawl-20261215-221634 --registry data/webcorpus/registry.jsonl --out-dir data/webparsed/crawl-20261215-221634
+uv run python -m rag.chunk data/webparsed/crawl-20261215-221634 --out-dir data/webchunks/crawl-20261215-221634
+uv run python -m rag.snapshot --restore data/snapshots/20261119-133451 --collections slides
+uv run python -m rag.index data/webchunks/crawl-20261215-221634 --collection unifi_web
+uv run python -m rag.snapshot
+```
+
+On targaryen each run was one script started under `nohup`, which checked the crawl's manifest, checked out the commit, took a card no process was on, and started and stopped Qdrant on the machine's RAM disk; the two scripts were kept outside the repository, their logs and the steps' logs in `data/index-19/` on the laptop, outside git, and the snapshot in `data/snapshots/20261216-165050`. Code: `355dc01` for the run, the commit titled *fix(crawl): a scope row leaves out the paths where a crawl would never drain*, and `ffec6f7` for the patch, titled *fix(index): a document is upserted in batches, and an empty one sends nothing*; a rebase merge gives them other hashes on main, and the titles find them. The fix of the crawl changes what a crawl stores, not what a parse reads: parsing the laptop's copy of the run gives the four images' chunks again unless `c479d616b07477ff.html`, `8b3a4e0805d5b48a.html`, `d298fe668f6a3f9c.html` and `cbcd99aec669cab1.html` are left out. The per-type parse times and the index's speed by interval were read from the step logs by commands that were not kept. targaryen's clock ran about 28 minutes behind the laptop's.
+
 ## 2026-12-15 — The campus website crawled until its queue is empty: 3038 items in 34 minutes, where the two capped runs of August stored 998
 
 `#19`. The crawl the real-questions set runs its baseline on ([gold/README.md](../gold/README.md), section "The real-questions set"): one run over the whole scope table of [unifi-web-source.md](unifi-web-source.md), which ends when no in-scope URL is left to fetch ([decisions.md](decisions.md), 2026-08-21, point 3), in place of the two runs of the entry of 2026-08-22, each stopped at the 500-item cap.
@@ -30,6 +79,7 @@ The three `failed` URLs are the engineering site's pages on internships: `vp-306
 What the run stored, read from its registry rows and its files:
 
 - Every URL is `https://` with the host as its scope row writes it, none lies outside the table and none is stored twice. Three files are byte for byte the copy of another file of the run, stored under another URL.
+- Four of the 608 `ingegneria` pages are images, two PNG and two JPEG under `/upload/`, which the crawl stored as HTML; the entry of 2026-12-16 takes them out of the index.
 - The outlinks of the stored pages name 817 more in-scope addresses, office files aside, that are not among the stored URLs (`international` 333 · `ingegneria` 256 · `servizi` 185 · `mobilita` 43). Sixteen of them were fetched again one by one: 9 redirect outside the scope, 4 answer `401` and 3 answer `404`; none is a page the run left out.
 - 232 of the 1011 `international` pages are `/en/node/N` addresses of pages the site has not translated: the text is Italian and the page's canonical link names an Italian address outside every row, under `/it/ricerca-e-innovazione` (86), `/it/ateneo` (82), `/it/ricerca-innovazione-e-societa` (27) and others (37), on research, governance and the university's spin-off companies. The row `www.unifi.it/en/*` takes them, and a page is stored under the URL its fetch landed on, whatever its canonical link says. 18 of the 2064 pages carry no canonical link.
 
