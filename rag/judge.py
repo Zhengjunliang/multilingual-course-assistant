@@ -1,10 +1,15 @@
-"""The four RAGAS metrics behind one typed method.
+"""The judge's two instruments: CRAG's verdict and RAGAS's four metrics.
 
-The only module that imports RAGAS, whose types are incomplete, so that what
-the type checker cannot see stays here. The judge is an OpenAI-compatible
-endpoint (`JUDGE_*` in config/env.py) that RAGAS drives through its instructor
-adapter; answer relevancy compares questions with the index's own
-Qwen3-Embedding rather than a second embedding model.
+`grade` asks for one verdict on an answer, on CRAG's four levels: the main
+score (docs/decisions.md, 2026-12-07, point 2), through a prompt of this
+project's. `RagasMetrics` holds the four RAGAS metrics behind one typed
+method, for a baseline and the end of a line of changes. This is the only
+module that imports RAGAS, whose types are incomplete, so that what the type
+checker cannot see stays here. The judge is an OpenAI-compatible endpoint
+(`JUDGE_*` in config/env.py), and both instruments ask it under
+`JUDGE_SAMPLING`. RAGAS drives it through its instructor adapter; answer
+relevancy compares questions with the index's own Qwen3-Embedding rather than
+a second embedding model.
 """
 
 from __future__ import annotations
@@ -12,14 +17,21 @@ from __future__ import annotations
 import logging
 import math
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
-from rag.eval import METRICS
+from pydantic import BaseModel, ConfigDict
+
+from rag.eval import METRICS, Verdict
+from rag.llm import QUOTED_CLAUSE, complete_json, quote
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from openai.types.chat import ChatCompletion
     from pydantic import SecretStr
 
     from rag.index import DenseEncoder
+    from rag.llm import Completer, Message
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +49,93 @@ JUDGE_SAMPLING: dict[str, Any] = {
     "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
 }
 
+# The four definitions are CRAG's own words (Yang et al., arXiv 2406.04744,
+# section 4.1); the three rules are this project's.
+CRAG_SYSTEM_PROMPT = f"""\
+You grade the response a University of Florence student assistant gave to a \
+student's question, against a reference answer written from the university's \
+official pages and course material.
 
-class Judge:
+Give the response one of four levels:
+- "perfect": The response correctly answers the user's question and contains \
+no hallucinated content.
+- "acceptable": The response provides a useful answer to the user's question \
+but may contain minor errors that do not harm the usefulness of the answer.
+- "missing": The response is "I don't know", "I'm sorry I can't find ...", a \
+system error such as an empty response, or a request from the system to \
+clarify the original question.
+- "incorrect": The response provides wrong or irrelevant information to answer \
+the user's question.
+
+Three rules decide the hard cases:
+- The reference answer decides what is correct. The response may be in another \
+language than the reference: grade what it says, never the language it says \
+it in.
+- A response that holds for another academic year than the reference's is \
+"incorrect", however well it reads otherwise.
+- When the reference says that the sources do not answer the question, a \
+response that says so is correct, not missing: "perfect" when it also tells \
+the student where to ask, as the reference does, "acceptable" when it does \
+not. A response that answers such a question anyway is "incorrect".
+
+{QUOTED_CLAUSE}
+
+Reply with ONLY one JSON object, no prose, the reason before the level:
+{{"reason": "...", "verdict": "..."}}"""
+
+
+class CragVerdict(BaseModel):
+    """The judge's reply on one answer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reason: str
+    verdict: Verdict
+
+
+class JudgeCompleter:
+    """The judge as `rag.llm`'s `Completer`, asked under `JUDGE_SAMPLING`."""
+
+    def __init__(self, base_url: str, api_key: SecretStr, model: str) -> None:
+        from openai import OpenAI
+
+        self._client = OpenAI(base_url=base_url, api_key=api_key.get_secret_value())
+        self._model = model
+
+    def complete(self, messages: Sequence[Message]) -> str:
+        # Without `stream`, the call returns the whole completion.
+        reply = cast(
+            "ChatCompletion",
+            self._client.chat.completions.create(
+                model=self._model, messages=cast("Any", list(messages)), **JUDGE_SAMPLING
+            ),
+        )
+        return reply.choices[0].message.content or ""
+
+
+def grade(completer: Completer, question: str, answer: str, reference: str) -> CragVerdict | None:
+    """One verdict on one answer. None where the judge gives none (its reply
+    is no valid verdict, the server refuses): counted, never scored as 0, and
+    the run goes on."""
+    messages: list[Message] = [
+        {"role": "system", "content": CRAG_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": (
+                f"Question:\n{quote(question)}\n\n"
+                f"Reference answer:\n{quote(reference)}\n\n"
+                f"Response:\n{quote(answer)}"
+            ),
+        },
+    ]
+    try:
+        return complete_json(completer, messages, CragVerdict)
+    except Exception as error:
+        logger.warning("verdict failed: %s: %s", type(error).__name__, error)
+        return None
+
+
+class RagasMetrics:
     def __init__(self, base_url: str, api_key: SecretStr, model: str, dense: DenseEncoder) -> None:
         # RAGAS posts an event to its authors' server for every LLM call unless
         # this is set before its first call (ragas/_analytics.py): an evaluation
