@@ -163,7 +163,7 @@ With the reranker the first passage is an exam sheet for 22 of the 30 questions.
 
 ### 4. The held-out exercises: answers
 
-Each answer was labelled against its exercise's final values (`## Valori finali` in `data/gold/answers/`): right when every part's final value is right within a relative tolerance of 5%, the tolerance `#19`'s numeric check takes from SciBench; partly right when at least one part's is; wrong otherwise, a refusal included. Labelled by Claude, confirmed by the author.
+Each answer was labelled against its exercise's final values (`## Valori finali` in `data/gold/answers/`): right when every part's final value is right within a relative tolerance of 5%, the tolerance SciBench allows (Wang et al., arXiv 2307.10635, section 4.1); partly right when at least one part's is; wrong otherwise, a refusal included. Labelled by Claude, confirmed by the author.
 
 | Label | Answers | Questions |
 | --- | --- | --- |
