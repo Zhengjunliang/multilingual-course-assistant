@@ -5,10 +5,12 @@ import hashlib
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from pydantic import SecretStr
 from test_agent import ScriptedCompleter
@@ -17,7 +19,7 @@ from test_index import StubDense, StubSparse, make_chunk
 from test_search import ORM_TEXT, TASSE_TEXT, TASSE_URL, KeywordReranker, make_web_chunk
 
 from config.env import env
-from rag.eval import METRICS, code_identity, main, summarise
+from rag.eval import METRICS, code_identity, main, server_answers, summarise
 from rag.formatcheck import CHECKS
 from rag.gold import GoldQuestion
 from rag.index import WEB_COLLECTION, DenseEncoder, ensure_collection, index_chunks, open_client
@@ -103,6 +105,7 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: StubStreamer())
     monkeypatch.setattr("rag.eval.server_identity", lambda *args: {"version": "stub"})
     monkeypatch.setattr("rag.eval.server_answers", lambda *args: True)
+    monkeypatch.setattr("rag.eval.code_identity", lambda: {"commit": "c0de" * 10, "dirty": False})
     return tmp_path
 
 
@@ -408,7 +411,7 @@ def test_a_run_in_pieces_ends_as_a_run_in_one(
 
     pieces = ["--qdrant", "qdrant", "--run-id", "eval-pieces", "--max-answers", "1"]
     main(["generate", "gold.jsonl", *pieces])
-    assert "generated 1/2: run the same command again to continue" in capsys.readouterr().out
+    assert "generated 1/2: run it again with --run-id eval-pieces" in capsys.readouterr().out
     assert not Path("eval/eval-pieces.json").exists()
     main(["generate", "gold.jsonl", *pieces])
     judged_by(monkeypatch, PERFECT)
@@ -462,17 +465,32 @@ def test_a_stopped_launch_goes_on_from_its_last_whole_row(
     assert json.loads(ARTEFACT.read_bytes())["resumed"] == 1
 
 
-def test_a_checkpoint_of_another_setup_or_with_a_row_twice_is_refused(run_dir: Path) -> None:
-    """Rows of two setups would be summed as one run's."""
+def test_a_checkpoint_of_another_setup_or_with_a_row_twice_is_refused(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rows of two setups would be summed as one run's: another model, a
+    reference answer rewritten outside git, uncommitted code that may have
+    changed between launches."""
     generate("--max-answers", "1")
     with pytest.raises(SystemExit, match="written under another system"):
         generate("--revision", "other")
+    reference = run_dir / "data/gold/answers/c001.md"
+    reference.write_text("Reference for c001, rewritten.", "utf-8")
+    with pytest.raises(SystemExit, match="written under another gold"):
+        generate()
+    reference.write_text("Reference for c001.", "utf-8")
 
     partial = ANSWERS.with_name("generate.partial.jsonl")
     lines = partial.read_bytes().splitlines(keepends=True)
     partial.write_bytes(b"".join([*lines, lines[1]]))
     with pytest.raises(SystemExit, match="q001 twice"):
         generate()
+
+    monkeypatch.setattr("rag.eval.code_identity", lambda: {"commit": "c0de" * 10, "dirty": True})
+    pieces = ["gold.jsonl", "--qdrant", "qdrant", "--run-id", "eval-dirty", "--max-answers", "1"]
+    main(["generate", *pieces])
+    with pytest.raises(SystemExit, match="uncommitted changes"):
+        main(["generate", *pieces])
 
 
 def test_a_finished_run_is_left_as_it_is(
@@ -495,9 +513,13 @@ def test_a_finished_run_is_left_as_it_is(
     assert capsys.readouterr().out.count(f"{RUN_ID}: complete") == 2
     assert {path: path.read_bytes() for path in [ARTEFACT, *ANSWERS.parent.iterdir()]} == files
 
-    Path("eval/eval-earlier.json").write_text("{}\n", encoding="utf-8")
+    # A run of M3, generated before the question types and the format checks.
+    earlier = {"questions": {"c001": {"locale": "it", "rank": {"rerank": 1, "fusion": 1}}}}
+    Path("eval/eval-earlier.json").write_text(json.dumps(earlier), encoding="utf-8")
     with pytest.raises(SystemExit, match="holds an earlier run"):
         main(["generate", "gold.jsonl", "--qdrant", "qdrant", "--run-id", "eval-earlier"])
+    with pytest.raises(SystemExit, match="generated before the question types"):
+        main(["judge", "--run-id", "eval-earlier", "--ragas"])
 
 
 def test_a_judge_whose_server_is_gone_stops_and_keeps_its_rows(
@@ -521,6 +543,30 @@ def test_a_judge_whose_server_is_gone_stops_and_keeps_its_rows(
     assert artefact["questions"]["q001"]["verdict"] == "perfect"
     assert artefact["questions"]["c001"]["verdict"] == "incorrect"
     assert artefact["judge"]["resumed"] == 1
+
+
+def test_the_judge_s_server_answers_only_while_it_serves_the_judge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A server up but serving another model fails every verdict, as one gone does."""
+
+    def answers(get: Callable[..., httpx.Response]) -> bool:
+        monkeypatch.setattr("httpx.get", get)
+        return server_answers("http://judge/v1", SecretStr("key"), "judge-32b")
+
+    def replying(status: int, **body: Any) -> Callable[..., httpx.Response]:
+        return lambda url, **kwargs: httpx.Response(
+            status, **body, request=httpx.Request("GET", url)
+        )
+
+    def refusing(url: str, **kwargs: Any) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
+    assert answers(replying(200, json={"data": [{"id": "judge-32b"}]})) is True
+    assert answers(replying(200, json={"data": [{"id": "generator-4b"}]})) is False
+    assert answers(replying(502, text="<html>Bad Gateway</html>")) is False
+    assert answers(replying(200, text="<html>Sign in</html>")) is False
+    assert answers(refusing) is False
 
 
 def row(locale: str, rank: tuple[int | None, int | None], scores: Any, **extra: Any) -> Any:
