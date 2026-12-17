@@ -122,6 +122,25 @@ One question per line, for example the first row of `smoke.jsonl`:
 | `a`, `b` | a chunk, by the point's `url`, `chunk_index` and `ingest_source` |
 | `label` | `same`: one text is a copy, a reformatting or a later edition in the same series of the other (a student guide of another year, a regulation of another year, a page under another address), so that a reader shown only the newest loses nothing. `different`: each says something the other does not — another paragraph, another call or programme, another year's report, a summary beside its full text — however much wording they share |
 
+## judge-answers.jsonl
+
+🔜 M3 `#21`: the answers the author labels, on which the judge's agreement with a person is measured. **Not a gold question**: a row names an answer a run froze and the level the author gave it. This section fixes how the answers are drawn and labelled, and is committed before any verdict exists.
+
+**Sample.** 30 answers of the baseline run on the real-questions set, on 30 different base questions, so that no question is labelled in two languages. The campus base questions (`target` `unifi_web`), in the file's order, are shuffled by `random.Random(20261207).shuffle`: the first 8 give their Italian row, the next 8 their English row, the next 8 their Chinese row. The PPM base questions (`target` `slides`) are shuffled the same way and give 2, 2 and 2. The strata are the scenario and the locale, in the set's own proportion of five campus questions to one of PPM.
+
+**Labels.** The author reads each answer beside its question and its reference answer and gives it one of the judge's four levels, `perfect`, `acceptable`, `missing` or `incorrect`, by the definitions the judge is given (`rag/judge.py`). The labels are written before the author sees a verdict on any of these answers, and the file is frozen by a commit of its own, earlier than the code that measures the agreement; a revision of the judge's prompt is measured on the same file, unchanged.
+
+```json
+{"run_id": "…", "id": "r001-zh", "label": "incorrect", "note": "why the answer got this level"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `run_id` | the run whose frozen answers the row labels, in `data/eval/<run_id>/answers.jsonl`, outside git |
+| `id` | the question's id in that run |
+| `label` | the level the author gave the answer |
+| `note` | the reason for the label, read again where the judge disagrees |
+
 ## Writing rules
 
 1. Every course question has its answer at `source_file` + `page`: open that page before writing the question. Every campus question has its answer on each page in `urls`.
