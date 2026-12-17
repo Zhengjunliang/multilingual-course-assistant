@@ -17,6 +17,7 @@ from test_search import ORM_TEXT, TASSE_TEXT, TASSE_URL, KeywordReranker, make_w
 
 from config.env import env
 from rag.eval import METRICS, code_identity, main, summarise
+from rag.formatcheck import CHECKS
 from rag.gold import GoldQuestion
 from rag.index import WEB_COLLECTION, DenseEncoder, ensure_collection, index_chunks, open_client
 
@@ -181,10 +182,54 @@ def test_generate_freezes_the_text_outside_the_artefact(run_dir: Path) -> None:
         assert written not in text
     artefact = json.loads(text)
     assert artefact["retrieval"]["rerank"]["all"]["hit@1"] == 2
-    # The stub answers in English: the Italian question is listed.
-    assert artefact["flags"] == {"language_mismatch": ["c001"]}
-    assert artefact["answers"]["language_consistency"] == {"all": 0.5, "en": 1.0, "it": 0.0}
+    # The stub answers in English: the Italian question fails the language check.
+    assert artefact["questions"]["c001"]["format"] == {
+        "academic_year": None,
+        "citations": True,
+        "language": False,
+        "steps": None,
+        "contacts": None,
+    }
+    assert artefact["format"]["language"] == {
+        "all": {"passed": 1, "applicable": 2, "rate": 0.5},
+        "en": {"passed": 1, "applicable": 1, "rate": 1.0},
+        "it": {"passed": 0, "applicable": 1, "rate": 0.0},
+    }
+    assert artefact["format"]["steps"]["all"] == {"passed": 0, "applicable": 0, "rate": None}
+    assert artefact["flags"] == {
+        "format": {
+            "academic_year": [],
+            "citations": [],
+            "language": ["c001"],
+            "steps": [],
+            "contacts": [],
+        }
+    }
     assert "generation" not in artefact
+
+
+def test_the_answer_is_asked_in_the_language_the_question_is_detected_in(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The site has no label to read, so neither does the run: a question
+    labelled Italian that reads as English is answered in English, and the
+    language check reports it."""
+    question = GoldQuestion(
+        id="c001",
+        locale="it",
+        question="tasse universitarie 2027",
+        answer_ref="data/gold/answers/c001.md",
+        target="unifi_web",
+        urls=[TASSE_URL],
+    )
+    Path("gold.jsonl").write_text(question.model_dump_json() + "\n", encoding="utf-8")
+    streamer = StubStreamer()
+    monkeypatch.setattr("rag.llm.build_streamer", lambda *args, **kwargs: streamer)
+    generate()
+
+    assert "Answer in English." in streamer.messages[0]["content"]
+    artefact = json.loads(ARTEFACT.read_bytes())
+    assert artefact["flags"]["format"]["language"] == ["c001"]
 
 
 def test_a_question_without_its_reference_answer_stops_the_run(run_dir: Path) -> None:
@@ -276,18 +321,21 @@ def test_each_step_records_the_code_it_started_on(
 
 
 def row(locale: str, rank: tuple[int | None, int | None], scores: Any, **extra: Any) -> Any:
+    passed: dict[str, bool | None] = dict.fromkeys(CHECKS)
     return {
         "locale": locale,
+        "type": None,
         "rank": {"rerank": rank[0], "fusion": rank[1]},
         "refused": False,
-        "answer_locale": locale,
+        "format": passed | {"citations": True, "language": True} | extra.pop("format", {}),
         "scores": scores,
     } | extra
 
 
 def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
-    """hit@k and MRR@10 by hand, a metric's mean over the questions it scored
-    beside why the others have none, and a refusal outside language consistency."""
+    """hit@k and MRR@10 by hand over the questions a page answers, a metric's
+    mean over the questions it scored beside why the others have none, and a
+    format check's passes over the answers it applies to."""
     refused = dict.fromkeys(METRICS, "refused")
     artefact: dict[str, Any] = {
         "answers": {},
@@ -312,7 +360,7 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                     "context_recall": 1.0,
                 },
             ),
-            "q3": row("zh", (None, None), refused, refused=True, answer_locale="en"),
+            "q3": row("zh", (None, None), refused, refused=True, format={"language": None}),
             "q4": row(
                 "zh",
                 (2, 3),
@@ -322,7 +370,16 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
                     "context_precision": 0.0,
                     "context_recall": 0.5,
                 },
-                answer_locale="en",
+                format={"language": False, "citations": False},
+            ),
+            # No page answers it: it has no rank, and is no miss.
+            "q5": row(
+                "en",
+                (None, None),
+                refused,
+                refused=True,
+                type="out-of-scope",
+                format={"language": None},
             ),
         },
     }
@@ -337,23 +394,36 @@ def test_summaries_count_per_locale_and_never_average_a_failure() -> None:
         "mrr@10": (1 + 1 / 4 + 0 + 1 / 2) / 4,
     }
     assert artefact["retrieval"]["fusion"]["zh"]["mrr@10"] == (0 + 1 / 3) / 2
+    assert artefact["retrieval"]["rerank"]["en"]["questions"] == 2
     assert artefact["generation"]["faithfulness"]["all"] == {
         "mean": 0.75,
         "scored": 2,
         "nan": 1,
         "failed": 0,
-        "refused": 1,
+        "refused": 2,
     }
     assert artefact["generation"]["context_recall"]["en"] == {
         "mean": 1.0,
         "scored": 1,
         "nan": 0,
         "failed": 1,
-        "refused": 0,
+        "refused": 1,
     }
-    assert artefact["answers"]["refused"] == {"all": 1, "en": 0, "zh": 1}
-    assert artefact["answers"]["language_consistency"] == {"all": 2 / 3, "en": 1.0, "zh": 0.0}
+    assert artefact["answers"]["refused"] == {"all": 2, "en": 1, "zh": 1}
+    assert artefact["format"]["language"] == {
+        "all": {"passed": 2, "applicable": 3, "rate": 2 / 3},
+        "en": {"passed": 2, "applicable": 2, "rate": 1.0},
+        "zh": {"passed": 0, "applicable": 1, "rate": 0.0},
+    }
+    assert artefact["format"]["citations"]["all"] == {"passed": 4, "applicable": 5, "rate": 0.8}
+    assert artefact["format"]["contacts"]["all"] == {"passed": 0, "applicable": 0, "rate": None}
     assert artefact["flags"] == {
-        "language_mismatch": ["q4"],
+        "format": {
+            "academic_year": [],
+            "citations": ["q4"],
+            "language": ["q4"],
+            "steps": [],
+            "contacts": [],
+        },
         "faithful_but_irrelevant": ["q1"],
     }
