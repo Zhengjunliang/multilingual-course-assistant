@@ -486,11 +486,19 @@ def test_a_checkpoint_of_another_setup_or_with_a_row_twice_is_refused(
     with pytest.raises(SystemExit, match="q001 twice"):
         generate()
 
+    run = ["gold.jsonl", "--qdrant", "qdrant", "--run-id"]
+    main(["generate", *run, "eval-whole"])
+    main(["generate", *run, "eval-split", "--max-answers", "1"])
     monkeypatch.setattr("rag.eval.code_identity", lambda: {"commit": "c0de" * 10, "dirty": True})
-    pieces = ["gold.jsonl", "--qdrant", "qdrant", "--run-id", "eval-dirty", "--max-answers", "1"]
-    main(["generate", *pieces])
-    with pytest.raises(SystemExit, match="uncommitted changes"):
-        main(["generate", *pieces])
+    for argv in (
+        ["generate", *run, "eval-split"],
+        ["generate", *run, "eval-new", "--max-answers", "1"],
+        ["judge", "--run-id", "eval-whole", "--max-answers", "1"],
+    ):
+        with pytest.raises(SystemExit, match="uncommitted changes"):
+            main(argv)
+    assert not Path("data/eval/eval-new").exists()
+    assert not Path("data/eval/eval-whole/judge-crag.partial.jsonl").exists()
 
 
 def test_a_finished_run_is_left_as_it_is(
