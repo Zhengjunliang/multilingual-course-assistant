@@ -42,9 +42,17 @@ _ACADEMIC_YEAR = re.compile(
     r"(?P<second>20\d{2}|\d{2})(?![\d/])"
 )
 _CITATION = re.compile(r"[ \t]*\[(?:(\d+)|None)\]")
-# Code and math, where `nodes[0]` or `\sqrt[3]{x}` holds no citation.
+# Code and math, where `nodes[0]` or `\sqrt[3]{x}` holds no citation: a fence
+# runs to its closing fence, a code span to a run of as many backticks
+# (CommonMark), display math stays within its paragraph, and `$` pairs as in
+# pandoc, so `$3,000 [2] and $1,200` holds no math.
+_PARAGRAPH = r"(?:(?!\n[ \t]*\n).)+?"
 _VERBATIM = re.compile(
-    r"```.*?```|`[^`\n]+`|\$\$.*?\$\$|\$[^$\n]+\$|\\\(.*?\\\)|\\\[.*?\\\]", re.DOTALL
+    r"^[ \t]*(?P<fence>`{3,}|~{3,}).*?(?:^[ \t]*(?P=fence)|\Z)"
+    rf"|(?P<ticks>`+)(?!`){_PARAGRAPH}(?<!`)(?P=ticks)(?!`)"
+    rf"|\$\${_PARAGRAPH}\$\$|\\\[{_PARAGRAPH}\\\]|\\\([^\n]+?\\\)"
+    r"|(?<![\\$])\$(?=[^\s$])[^$\n]*?(?<=\S)(?<!\\)\$(?![\d$])",
+    re.DOTALL | re.MULTILINE,
 )
 _STEP = re.compile(r"^[\s>*_#-]*(\d{1,2})[.)、\N{FULLWIDTH FULL STOP}]", re.MULTILINE)
 _EMAIL = PERSONAL_DATA["email"][0]
