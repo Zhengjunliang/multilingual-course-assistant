@@ -87,6 +87,11 @@ def test_an_answer_without_its_citation_marks_keeps_the_rest_of_its_text() -> No
         ("In prose \\( opens [2]\nand \\) closes [3].", "In prose \\( opens\nand \\) closes."),
         ("Run ``echo `date` `` [1], then `ls` [2].", "Run ``echo `date` ``, then `ls`."),
         ("~~~\nreturn nodes[0]\n~~~\nThe root [1].", "~~~\nreturn nodes[0]\n~~~\nThe root."),
+        ("```nodes[0]``` is the root [1].\nMore [2].", "```nodes[0]``` is the root.\nMore."),
+        ("- Press the ` key [1]\n- Then `Enter` [2]", "- Press the ` key\n- Then `Enter`"),
+        ("Costa 300$/mese [1] e 1.200$/anno [2].", "Costa 300$/mese e 1.200$/anno."),
+        ("Run ``a [1] then `b` [2].", "Run ``a then `b`."),
+        ("```\nx[0]\n``` [1]\nThen [2].", "```\nx[0]\n```\nThen."),
     ]
     for answer, expected in not_verbatim:
         assert uncited(answer) == expected, answer
