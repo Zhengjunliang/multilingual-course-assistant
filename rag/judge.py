@@ -3,15 +3,14 @@
 `grade` gives an answer one verdict on CRAG's four levels: the main score
 (docs/decisions.md, 2026-12-07, point 2), through prompts of this project's.
 Where the reference answers the question, a first call decides whether the
-answer only declines, and a second grades it. `RagasMetrics` holds the four
-RAGAS metrics behind one typed method, for a baseline and the end of a line of
-changes. This is the only
-module that imports RAGAS, whose types are incomplete, so that what the type
-checker cannot see stays here. The judge is an OpenAI-compatible endpoint
-(`JUDGE_*` in config/env.py), and both instruments ask it under
-`JUDGE_SAMPLING`. RAGAS drives it through its instructor adapter; answer
-relevancy compares questions with the index's own Qwen3-Embedding rather than
-a second embedding model.
+answer only declines, and, unless it does, a second grades it. `RagasMetrics`
+holds the four RAGAS metrics behind one typed method, for a baseline and the
+end of a line of changes. This is the only module that imports RAGAS, whose
+types are incomplete, so that what the type checker cannot see stays here.
+The judge is an OpenAI-compatible endpoint (`JUDGE_*` in config/env.py), and
+both instruments ask it under `JUDGE_SAMPLING`. RAGAS drives it through its
+instructor adapter; answer relevancy compares questions with the index's own
+Qwen3-Embedding rather than a second embedding model.
 """
 
 from __future__ import annotations
