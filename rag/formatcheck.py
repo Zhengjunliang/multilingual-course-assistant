@@ -41,8 +41,11 @@ _ACADEMIC_YEAR = re.compile(
     r"(?<![\d/-])(?P<first>20\d{2})\s?[/\-\N{EN DASH}\N{EM DASH}]\s?"
     r"(?P<second>20\d{2}|\d{2})(?![\d/])"
 )
-_CITATION = re.compile(r"\[(\d+)\]")
-_CITATION_MARK = re.compile(rf"[ \t]*(?:{_CITATION.pattern}|\[None\])")
+_CITATION = re.compile(r"[ \t]*\[(?:(\d+)|None)\]")
+# Code and math, where `nodes[0]` or `\sqrt[3]{x}` holds no citation.
+_VERBATIM = re.compile(
+    r"```.*?```|`[^`\n]+`|\$\$.*?\$\$|\$[^$\n]+\$|\\\(.*?\\\)|\\\[.*?\\\]", re.DOTALL
+)
 _STEP = re.compile(r"^[\s>*_#-]*(\d{1,2})[.)、\N{FULLWIDTH FULL STOP}]", re.MULTILINE)
 _EMAIL = PERSONAL_DATA["email"][0]
 _PHONE = PERSONAL_DATA["phone"][0]
@@ -69,17 +72,32 @@ def names_an_academic_year(answer: str) -> bool:
     )
 
 
+def _marks(answer: str) -> list[re.Match[str]]:
+    """The answer's `[n]` marks, a stray `[None]` among them, with the
+    blanks before each; none inside code or math."""
+    verbatim = [found.span() for found in _VERBATIM.finditer(answer)]
+    return [
+        mark
+        for mark in _CITATION.finditer(answer)
+        if not any(start <= mark.end() - 1 < end for start, end in verbatim)
+    ]
+
+
 def cited(answer: str) -> set[int]:
-    return {int(number) for number in _CITATION.findall(answer)}
+    return {int(mark[1]) for mark in _marks(answer) if mark[1] is not None}
 
 
 def uncited(answer: str) -> str:
-    """The answer without its `[n]` marks, a stray `[None]` among them."""
-    return _CITATION_MARK.sub("", answer)
+    kept: list[str] = []
+    last = 0
+    for mark in _marks(answer):
+        kept.append(answer[last : mark.start()])
+        last = mark.end()
+    return "".join(kept) + answer[last:]
 
 
 def citations_resolve(answer: str, excerpts: int) -> bool:
-    return "[None]" not in answer and all(1 <= number <= excerpts for number in cited(answer))
+    return all(mark[1] is not None and 1 <= int(mark[1]) <= excerpts for mark in _marks(answer))
 
 
 def has_numbered_steps(answer: str) -> bool:

@@ -79,9 +79,12 @@ response that says so is correct, not missing: "perfect" when it also tells \
 the student where to ask, as the reference does, "acceptable" when it does \
 not. A response that answers such a question anyway is "incorrect".
 - When the reference does answer the question, a response that only says it \
-cannot find the answer, or that its sources do not give it, is "missing". It \
-is "incorrect" when it also states something the reference contradicts, such \
-as that what the student asks for does not exist or cannot be done.
+cannot find the answer, or that its sources do not give it, is "missing": \
+that the answer cannot be found, identified or determined from its sources \
+is a statement about the sources, not a wrong answer. It is "incorrect" when \
+it also states, as a fact about the university, something the reference \
+contradicts, such as that what the student asks for does not exist or cannot \
+be done.
 
 {QUOTED_CLAUSE}
 

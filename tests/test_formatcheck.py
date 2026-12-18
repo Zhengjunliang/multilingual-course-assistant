@@ -59,6 +59,7 @@ def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:
     assert check("citations", "Lessons start in September.") is True
     assert check("citations", "Lessons start in September [3].") is False
     assert check("citations", "The responsible professor cannot be identified. [None]") is False
+    assert check("citations", "The root is `nodes[0]` [1], or $\\sqrt[3]{x}$ [2].") is True
     refusal = "I could not find course material relevant to this question."
     assert check("citations", refusal, contexts=[], refused=True) is None
 
@@ -71,6 +72,12 @@ def test_an_answer_without_its_citation_marks_keeps_the_rest_of_its_text() -> No
     assert uncited("cannot be identified. [None]") == "cannot be identified."
     assert uncited("- Hold a degree.\n\n[2][3][4]") == "- Hold a degree.\n\n"
     assert uncited("Year 2 of the 2026/27 call [12]") == "Year 2 of the 2026/27 call"
+    code = "The tree's root [2]:\n```python\nreturn nodes[0]\n```\nand `x = [None] * n` [1]."
+    assert (
+        uncited(code) == "The tree's root:\n```python\nreturn nodes[0]\n```\nand `x = [None] * n`."
+    )
+    math = "A cube root, $\\sqrt[3]{x}$ [3], or \\(a[1]\\) [1]."
+    assert uncited(math) == "A cube root, $\\sqrt[3]{x}$, or \\(a[1]\\)."
 
 
 def test_an_answer_is_in_its_question_s_language() -> None:
