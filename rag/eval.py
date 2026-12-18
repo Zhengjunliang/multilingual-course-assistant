@@ -14,7 +14,8 @@ git; the run's numbers and identity go to eval/<run_id>.json, in git, and
 hold no text. `judge` gives each frozen answer one verdict on CRAG's four
 levels (rag/judge.py), the main score, summed per type and per locale, and
 with `--ragas` scores RAGAS's four metrics too; its numbers and identity go
-to the same file, and its reasons beside the answers.
+to the same file, and its reasons beside the answers. `label-sheet` draws
+the answers whose labels measure the judge (rag/calibration.py).
 
 Each question's numbers are kept under `questions`; every block above them is
 summed from there, so the two steps cannot disagree about a total.
@@ -32,6 +33,7 @@ without `--ragas` an artefact holding RAGAS scores, which it would drop.
     uv run python -m rag.eval generate gold/real.jsonl --run-id <run_id> --index-snapshot <dir>
     uv run python -m rag.eval judge --run-id <run_id>
     uv run python -m rag.eval judge --run-id <run_id> --ragas --max-answers 50
+    uv run python -m rag.eval label-sheet --run-id <run_id>
 """
 
 from __future__ import annotations
@@ -544,20 +546,17 @@ def generate(args: argparse.Namespace) -> None:
     checkpoint.finish()
 
 
-def judge(args: argparse.Namespace) -> None:
-    from config.env import env
-    from rag.judge import JUDGE_SAMPLING, JudgeCompleter, RagasMetrics, grade
-
-    code = code_identity()
-    path = ARTEFACT_DIR / f"{args.run_id}.json"
+def load_run(run_id: str) -> tuple[Path, dict[str, Any], list[FrozenAnswer]]:
+    """A generated run's artefact path, its artefact and its frozen answers."""
+    path = ARTEFACT_DIR / f"{run_id}.json"
     artefact: dict[str, Any] = json.loads(path.read_bytes())
     if any({"type", "format"} - row.keys() for row in artefact["questions"].values()):
         raise SystemExit(
             f"{path} was generated before the question types and the format checks, "
-            "which the judge's numbers are summed with: judge a run generated since"
+            "which the judge's numbers and #21's sample read: use a run generated since"
         )
     answers_path = Path(artefact["answers"]["path"])
-    # The answers are frozen: a file changed since `generate` would be judged
+    # The answers are frozen: a file changed since `generate` would be read
     # under the identity of answers it no longer holds.
     if sha256_of(answers_path) != artefact["answers"]["sha256"]:
         raise SystemExit(f"{answers_path} changed since it was generated")
@@ -566,6 +565,16 @@ def judge(args: argparse.Namespace) -> None:
         for line in answers_path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+    return path, artefact, frozen
+
+
+def judge(args: argparse.Namespace) -> None:
+    from config.env import env
+    from rag.judge import JUDGE_SAMPLING, JudgeCompleter, RagasMetrics, grade
+
+    code = code_identity()
+    path, artefact, frozen = load_run(args.run_id)
+    answers_path = Path(artefact["answers"]["path"])
     identity: dict[str, Any] = {
         "code": code,
         "model": env.judge_model,
@@ -734,7 +743,17 @@ def main(argv: list[str] | None = None) -> None:
             "the step goes on from there",
         )
 
+    third = steps.add_parser(
+        "label-sheet", help="draw the answers #21 labels and write the sheet to label them on"
+    )
+    third.add_argument("--run-id", required=True)
+
     args = parser.parse_args(argv)
+    if args.step == "label-sheet":
+        from rag.calibration import write_label_sheet
+
+        print(f"label sheet: {write_label_sheet(args.run_id)}")
+        return
     if args.max_answers is not None and args.max_answers < 1:
         parser.error("--max-answers must be at least 1")
     configure_cli_logging()
