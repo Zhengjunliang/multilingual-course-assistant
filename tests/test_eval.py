@@ -23,6 +23,7 @@ from rag.eval import METRICS, code_identity, main, server_answers, summarise
 from rag.formatcheck import CHECKS
 from rag.gold import GoldQuestion
 from rag.index import WEB_COLLECTION, DenseEncoder, ensure_collection, index_chunks, open_client
+from rag.judge import CragVerdict, grade
 
 RUN_ID = "eval-test"
 ARTEFACT = Path("eval") / f"{RUN_ID}.json"
@@ -30,6 +31,9 @@ ANSWERS = Path("data/eval") / RUN_ID / "answers.jsonl"
 VERDICTS = ANSWERS.with_name("verdicts.jsonl")
 PERFECT = '{"reason": "It says what the reference says.", "verdict": "perfect"}'
 INCORRECT = '{"reason": "The reference names another year.", "verdict": "incorrect"}'
+# The first call on an answer the reference answers: whether it only declines.
+ANSWERED = '{"reason": "It states what an ORM does.", "declines": false}'
+DECLINED = '{"reason": "It only says that its sources do not say.", "declines": true}'
 # What StubStreamer answers, in English whatever the question's language.
 ANSWER = "An ORM maps objects to tables [1]"
 
@@ -284,16 +288,17 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
         raise AssertionError("RAGAS runs under --ragas only")
 
     monkeypatch.setattr("rag.judge.RagasMetrics", no_ragas)
-    completer = judged_by(monkeypatch, PERFECT, "The answer looks fine to me.")
+    completer = judged_by(monkeypatch, ANSWERED, PERFECT, "The answer looks fine to me.")
     main(["judge", "--run-id", RUN_ID, "--revision", "judge123", "--quantisation", "awq"])
 
-    # The judge reads the question, the reference and the answer without its
-    # citation marks, each quoted.
-    assert completer.questions[0] == (
-        "Question:\n<quoted>\nWhat is an ORM?\n</quoted>\n\n"
-        "Reference answer:\n<quoted>\nReference for q001.\n</quoted>\n\n"
-        "Response:\n<quoted>\nAn ORM maps objects to tables\n</quoted>"
-    )
+    # The judge reads the question and the answer without its citation marks,
+    # each quoted, first without the reference and then with it.
+    question = "Question:\n<quoted>\nWhat is an ORM?\n</quoted>\n\n"
+    response = "Response:\n<quoted>\nAn ORM maps objects to tables\n</quoted>"
+    assert completer.questions[:2] == [
+        question + response,
+        question + "Reference answer:\n<quoted>\nReference for q001.\n</quoted>\n\n" + response,
+    ]
     artefact = json.loads(ARTEFACT.read_bytes())
     assert artefact["judge"]["revision"] == "judge123"
     assert artefact["judge"]["ragas"] is None
@@ -344,7 +349,7 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
     # With --ragas the four metrics are scored beside the verdicts; a judge
     # that answers nothing at all fails that verdict and the run goes on.
     monkeypatch.setattr("rag.judge.RagasMetrics", StubMetrics)
-    judged_by(monkeypatch, INCORRECT)
+    judged_by(monkeypatch, ANSWERED, INCORRECT)
     main(["judge", "--run-id", RUN_ID, "--ragas"])
 
     artefact = json.loads(ARTEFACT.read_bytes())
@@ -366,6 +371,33 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
     ANSWERS.write_bytes(ANSWERS.read_bytes().replace(b"An ORM", b"A ORM"))
     with pytest.raises(SystemExit, match="changed since it was generated"):
         main(["judge", "--run-id", RUN_ID])
+
+
+def test_an_answer_that_only_declines_is_missing_and_not_graded() -> None:
+    """Where the reference answers the question, the first call, which reads
+    the answer but not the reference, decides whether it only declines: such
+    an answer is missing. Where no page answers it, declining can be the right
+    answer, so it is graded at once; a first reply that is no decision fails."""
+    question, answer, reference = "Who coordinates it?", "The excerpts do not say.", "Prof. X."
+    completer = ScriptedCompleter([DECLINED])
+    assert grade(completer, question, answer, reference, answerable=True) == CragVerdict(
+        reason="It only says that its sources do not say.", verdict="missing"
+    )
+    assert completer.questions == [
+        "Question:\n<quoted>\nWho coordinates it?\n</quoted>\n\n"
+        "Response:\n<quoted>\nThe excerpts do not say.\n</quoted>"
+    ]
+
+    completer = ScriptedCompleter([PERFECT])
+    assert grade(completer, question, answer, reference, answerable=False) == CragVerdict(
+        reason="It says what the reference says.", verdict="perfect"
+    )
+    assert len(completer.questions) == 1
+    assert "Reference answer:" in completer.questions[0]
+
+    completer = ScriptedCompleter(["It declines.", PERFECT])
+    assert grade(completer, question, answer, reference, answerable=True) is None
+    assert len(completer.questions) == 1
 
 
 def test_each_step_records_the_code_it_started_on(
@@ -391,7 +423,8 @@ def test_each_step_records_the_code_it_started_on(
     generate()
     code["commit"] = "judge-start"
     monkeypatch.setattr(
-        "rag.judge.JudgeCompleter", lambda *args: CommittingCompleter([PERFECT, PERFECT])
+        "rag.judge.JudgeCompleter",
+        lambda *args: CommittingCompleter([ANSWERED, PERFECT, ANSWERED, PERFECT]),
     )
     main(["judge", "--run-id", RUN_ID])
 
@@ -406,7 +439,7 @@ def test_a_run_in_pieces_ends_as_a_run_in_one(
     """`--max-answers` ends a launch early, and the same command goes on from
     there: the pieces add up to the numbers and files of one launch."""
     generate()
-    judged_by(monkeypatch, PERFECT, INCORRECT)
+    judged_by(monkeypatch, ANSWERED, PERFECT, ANSWERED, INCORRECT)
     main(["judge", "--run-id", RUN_ID])
     whole = json.loads(ARTEFACT.read_bytes())
 
@@ -415,10 +448,10 @@ def test_a_run_in_pieces_ends_as_a_run_in_one(
     assert "generated 1/2: run it again with --run-id eval-pieces" in capsys.readouterr().out
     assert not Path("eval/eval-pieces.json").exists()
     main(["generate", "gold.jsonl", *pieces])
-    judged_by(monkeypatch, PERFECT)
+    judged_by(monkeypatch, ANSWERED, PERFECT)
     main(["judge", *pieces[2:]])
     assert "judged 1/2: run the same command again to continue" in capsys.readouterr().out
-    judged_by(monkeypatch, INCORRECT)
+    judged_by(monkeypatch, ANSWERED, INCORRECT)
     main(["judge", *pieces[2:]])
 
     split = json.loads(Path("eval/eval-pieces.json").read_bytes())
@@ -510,7 +543,7 @@ def test_a_finished_run_is_left_as_it_is(
     would drop RAGAS's scores."""
     generate()
     monkeypatch.setattr("rag.judge.RagasMetrics", StubMetrics)
-    judged_by(monkeypatch, PERFECT, PERFECT)
+    judged_by(monkeypatch, ANSWERED, PERFECT, ANSWERED, PERFECT)
     main(["judge", "--run-id", RUN_ID, "--ragas"])
     with pytest.raises(SystemExit, match="would drop"):
         main(["judge", "--run-id", RUN_ID])
@@ -539,15 +572,15 @@ def test_a_judge_whose_server_is_gone_stops_and_keeps_its_rows(
     the judge only about the rest."""
     generate()
     monkeypatch.setattr("rag.eval.server_answers", lambda *args: False)
-    judged_by(monkeypatch, PERFECT, "<html>502 Bad Gateway</html>")
+    judged_by(monkeypatch, ANSWERED, PERFECT, "<html>502 Bad Gateway</html>")
     with pytest.raises(SystemExit, match="does not answer"):
         main(["judge", "--run-id", RUN_ID])
     assert "verdict" not in json.loads(ARTEFACT.read_bytes())["questions"]["q001"]
 
     monkeypatch.setattr("rag.eval.server_answers", lambda *args: True)
-    completer = judged_by(monkeypatch, INCORRECT)
+    completer = judged_by(monkeypatch, ANSWERED, INCORRECT)
     main(["judge", "--run-id", RUN_ID])
-    assert len(completer.questions) == 1
+    assert len(completer.questions) == 2
     artefact = json.loads(ARTEFACT.read_bytes())
     assert artefact["questions"]["q001"]["verdict"] == "perfect"
     assert artefact["questions"]["c001"]["verdict"] == "incorrect"
