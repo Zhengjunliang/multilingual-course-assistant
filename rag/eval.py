@@ -609,9 +609,14 @@ def judge(args: argparse.Namespace) -> None:
         # One question at a time, as the generator answered: the judge's server
         # runs one sequence at a time for the run to repeat.
         for frozen_answer in todo[: args.max_answers]:
-            # A refusal is graded like any answer: right where no page answers.
+            # A refusal is judged like any answer: missing where the reference
+            # answers the question, right where no page does.
             reply = grade(
-                completer, frozen_answer.question, frozen_answer.answer, frozen_answer.reference
+                completer,
+                frozen_answer.question,
+                frozen_answer.answer,
+                frozen_answer.reference,
+                answerable=artefact["questions"][frozen_answer.id]["type"] != "out-of-scope",
             )
             row: dict[str, Any] = {
                 "id": frozen_answer.id,

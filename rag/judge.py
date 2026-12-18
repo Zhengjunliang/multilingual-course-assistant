@@ -1,9 +1,11 @@
 """The judge's two instruments: CRAG's verdict and RAGAS's four metrics.
 
-`grade` asks for one verdict on an answer, on CRAG's four levels: the main
-score (docs/decisions.md, 2026-12-07, point 2), through a prompt of this
-project's. `RagasMetrics` holds the four RAGAS metrics behind one typed
-method, for a baseline and the end of a line of changes. This is the only
+`grade` gives an answer one verdict on CRAG's four levels: the main score
+(docs/decisions.md, 2026-12-07, point 2), through prompts of this project's.
+Where the reference answers the question, a first call decides whether the
+answer only declines, and a second grades it. `RagasMetrics` holds the four
+RAGAS metrics behind one typed method, for a baseline and the end of a line of
+changes. This is the only
 module that imports RAGAS, whose types are incomplete, so that what the type
 checker cannot see stays here. The judge is an OpenAI-compatible endpoint
 (`JUDGE_*` in config/env.py), and both instruments ask it under
@@ -50,9 +52,40 @@ JUDGE_SAMPLING: dict[str, Any] = {
     "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
 }
 
+# Not shown the reference: shown one, the judge read "the sources do not say"
+# as a claim the reference contradicts (docs/decisions.md, 2026-12-07, point 2).
+DECLINE_SYSTEM_PROMPT = f"""\
+You read the response a University of Florence student assistant gave to a \
+student's question, and decide whether it declines to answer.
+
+A response declines when it says that it cannot find the answer, or that its \
+sources do not give it, and states nothing that answers the question. Telling \
+the student where to ask, or adding background that leaves the question open, \
+does not keep a response from declining.
+
+A response that states an answer does not decline, whatever it says about its \
+sources: a wrong answer, a partial one, and a negative one, such as that what \
+the student asks for does not exist, is not offered or cannot be done, are all \
+answers.
+
+Two responses to one question:
+Question: How do I book a seat in a reading room of the university libraries?
+Response: The excerpts do not explain how to book a seat, so I cannot tell you \
+the procedure.
+{{"reason": "It only says that its sources do not give the procedure.", \
+"declines": true}}
+Response: Seats in the reading rooms cannot be booked: the excerpts mention no \
+booking.
+{{"reason": "It states that seats cannot be booked, a negative answer.", \
+"declines": false}}
+
+{QUOTED_CLAUSE}
+
+Reply with ONLY one JSON object, no prose, the reason before the decision:
+{{"reason": "...", "declines": true}} or {{"reason": "...", "declines": false}}"""
+
 # The four definitions are CRAG's own words (Yang et al., arXiv 2406.04744,
-# section 4.1); the four rules and the examples of the last one are this
-# project's, shown as CRAG's own judge prompt shows its rules, on examples.
+# section 4.1); the three rules are this project's.
 CRAG_SYSTEM_PROMPT = f"""\
 You grade the response a University of Florence student assistant gave to a \
 student's question, against a reference answer written from the university's \
@@ -69,7 +102,7 @@ clarify the original question.
 - "incorrect": The response provides wrong or irrelevant information to answer \
 the user's question.
 
-Four rules decide the hard cases:
+Three rules decide the hard cases:
 - The reference answer decides what is correct. The response may be in another \
 language than the reference: grade what it says, never the language it says \
 it in.
@@ -79,33 +112,20 @@ it in.
 response that says so is correct, not missing: "perfect" when it also tells \
 the student where to ask, as the reference does, "acceptable" when it does \
 not. A response that answers such a question anyway is "incorrect".
-- When the reference does answer the question, a response that only says it \
-cannot find the answer, or that its sources do not give it, is "missing": \
-that the answer cannot be found, identified or determined from its sources \
-is a statement about the sources, not a wrong answer. It is "incorrect" when \
-it also states, as a fact about the university, something the reference \
-contradicts, such as that what the student asks for does not exist or cannot \
-be done.
-
-Two responses to one question, graded by the last rule:
-Question: How do I book a seat in a reading room of the university libraries?
-Reference answer: A seat is booked online, on the libraries' booking page, up \
-to seven days ahead.
-Response: The excerpts do not explain how to book a seat, so I cannot tell you \
-the procedure.
-{{"reason": "The response only says that its sources do not give the \
-procedure, and states nothing about the university that the reference \
-contradicts.", "verdict": "missing"}}
-Response: Seats in the reading rooms cannot be booked: the excerpts mention no \
-booking.
-{{"reason": "Besides saying that its sources mention no booking, the response \
-states that seats cannot be booked, which the reference contradicts.", \
-"verdict": "incorrect"}}
 
 {QUOTED_CLAUSE}
 
 Reply with ONLY one JSON object, no prose, the reason before the level:
 {{"reason": "...", "verdict": "..."}}"""
+
+
+class Decline(BaseModel):
+    """The judge's reply on whether an answer only declines."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reason: str
+    declines: bool
 
 
 class CragVerdict(BaseModel):
@@ -137,24 +157,37 @@ class JudgeCompleter:
         return reply.choices[0].message.content or ""
 
 
-def grade(completer: Completer, question: str, answer: str, reference: str) -> CragVerdict | None:
+def grade(
+    completer: Completer, question: str, answer: str, reference: str, *, answerable: bool
+) -> CragVerdict | None:
     """One verdict on one answer, read without its `[n]` marks: the judge is
-    not shown the excerpts they name, and the format checks grade them. None
-    where the judge gives none (its reply is no valid verdict, the server
-    refuses): counted, never scored as 0, and the run goes on."""
-    messages: list[Message] = [
+    not shown the excerpts they name, and the format checks grade them. Where
+    the reference answers the question, an answer that only declines is
+    "missing" and is not graded, as CRAG tells "missing" apart before its judge
+    grades. None where the judge gives none (its reply is no valid decision or
+    verdict, the server refuses): counted, never scored as 0, and the run goes
+    on."""
+    asked = f"Question:\n{quote(question)}\n\n"
+    response = f"Response:\n{quote(uncited(answer))}"
+    decline_messages: list[Message] = [
+        {"role": "system", "content": DECLINE_SYSTEM_PROMPT},
+        {"role": "user", "content": asked + response},
+    ]
+    grade_messages: list[Message] = [
         {"role": "system", "content": CRAG_SYSTEM_PROMPT},
         {
             "role": "user",
-            "content": (
-                f"Question:\n{quote(question)}\n\n"
-                f"Reference answer:\n{quote(reference)}\n\n"
-                f"Response:\n{quote(uncited(answer))}"
-            ),
+            "content": f"{asked}Reference answer:\n{quote(reference)}\n\n{response}",
         },
     ]
     try:
-        return complete_json(completer, messages, CragVerdict)
+        if answerable:
+            decline = complete_json(completer, decline_messages, Decline)
+            if decline is None:
+                return None
+            if decline.declines:
+                return CragVerdict(reason=decline.reason, verdict="missing")
+        return complete_json(completer, grade_messages, CragVerdict)
     except Exception as error:
         logger.warning("verdict failed: %s: %s", type(error).__name__, error)
         return None
