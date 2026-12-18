@@ -60,6 +60,7 @@ def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:
     assert check("citations", "Lessons start in September [3].") is False
     assert check("citations", "The responsible professor cannot be identified. [None]") is False
     assert check("citations", "The root is `nodes[0]` [1], or $\\sqrt[3]{x}$ [2].") is True
+    assert check("citations", "The grant covers $3,000 [None] and rent of $1,200 [1].") is False
     refusal = "I could not find course material relevant to this question."
     assert check("citations", refusal, contexts=[], refused=True) is None
 
@@ -78,6 +79,17 @@ def test_an_answer_without_its_citation_marks_keeps_the_rest_of_its_text() -> No
     )
     math = "A cube root, $\\sqrt[3]{x}$ [3], or \\(a[1]\\) [1]."
     assert uncited(math) == "A cube root, $\\sqrt[3]{x}$, or \\(a[1]\\)."
+    # Neither a price nor a lone delimiter opens math, and a code span or a
+    # fence closes only where CommonMark closes it.
+    not_verbatim = [
+        ("It covers $3,000 [2] and rent of $1,200 [3].", "It covers $3,000 and rent of $1,200."),
+        ("Costs \\$5 [1] and \\$6 [2].", "Costs \\$5 and \\$6."),
+        ("In prose \\( opens [2]\nand \\) closes [3].", "In prose \\( opens\nand \\) closes."),
+        ("Run ``echo `date` `` [1], then `ls` [2].", "Run ``echo `date` ``, then `ls`."),
+        ("~~~\nreturn nodes[0]\n~~~\nThe root [1].", "~~~\nreturn nodes[0]\n~~~\nThe root."),
+    ]
+    for answer, expected in not_verbatim:
+        assert uncited(answer) == expected, answer
 
 
 def test_an_answer_is_in_its_question_s_language() -> None:
