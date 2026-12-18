@@ -53,8 +53,11 @@ def label_sheet(run_id: str, sample: Sequence[str], frozen: Sequence[FrozenAnswe
     parts = [
         f"# Label sheet: {run_id}\n",
         f"Give each answer one level, {', '.join(f'`{level}`' for level in LEVELS)}, "
-        "by the definitions and rules of `CRAG_SYSTEM_PROMPT` in rag/judge.py, and a "
-        "note on why. The answer reads as the judge reads it, without its `[n]` marks.\n",
+        "as the judge gives it in rag/judge.py, and a note on why. When the reference "
+        "answers the question, an answer that only declines is `missing`, by the rule of "
+        "`DECLINE_SYSTEM_PROMPT`; every other answer takes its level by the definitions "
+        "and rules of `CRAG_SYSTEM_PROMPT`. The answer reads as the judge reads it, "
+        "without its `[n]` marks.\n",
     ]
     for number, answer_id in enumerate(sample, start=1):
         answer = by_id[answer_id]
