@@ -42,6 +42,7 @@ _ACADEMIC_YEAR = re.compile(
     r"(?P<second>20\d{2}|\d{2})(?![\d/])"
 )
 _CITATION = re.compile(r"\[(\d+)\]")
+_CITATION_MARK = re.compile(rf"[ \t]*(?:{_CITATION.pattern}|\[None\])")
 _STEP = re.compile(r"^[\s>*_#-]*(\d{1,2})[.)、\N{FULLWIDTH FULL STOP}]", re.MULTILINE)
 _EMAIL = PERSONAL_DATA["email"][0]
 _PHONE = PERSONAL_DATA["phone"][0]
@@ -70,6 +71,11 @@ def names_an_academic_year(answer: str) -> bool:
 
 def cited(answer: str) -> set[int]:
     return {int(number) for number in _CITATION.findall(answer)}
+
+
+def uncited(answer: str) -> str:
+    """The answer without its `[n]` marks, a stray `[None]` among them."""
+    return _CITATION_MARK.sub("", answer)
 
 
 def citations_resolve(answer: str, excerpts: int) -> bool:

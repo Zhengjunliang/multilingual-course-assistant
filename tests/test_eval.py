@@ -287,11 +287,12 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
     completer = judged_by(monkeypatch, PERFECT, "The answer looks fine to me.")
     main(["judge", "--run-id", RUN_ID, "--revision", "judge123", "--quantisation", "awq"])
 
-    # The judge reads the question, the reference and the answer, each quoted.
+    # The judge reads the question, the reference and the answer without its
+    # citation marks, each quoted.
     assert completer.questions[0] == (
         "Question:\n<quoted>\nWhat is an ORM?\n</quoted>\n\n"
         "Reference answer:\n<quoted>\nReference for q001.\n</quoted>\n\n"
-        f"Response:\n<quoted>\n{ANSWER}\n</quoted>"
+        "Response:\n<quoted>\nAn ORM maps objects to tables\n</quoted>"
     )
     artefact = json.loads(ARTEFACT.read_bytes())
     assert artefact["judge"]["revision"] == "judge123"

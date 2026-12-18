@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, cast
 from pydantic import BaseModel, ConfigDict
 
 from rag.eval import METRICS, Verdict
+from rag.formatcheck import uncited
 from rag.llm import QUOTED_CLAUSE, complete_json, quote
 
 if TYPE_CHECKING:
@@ -50,7 +51,7 @@ JUDGE_SAMPLING: dict[str, Any] = {
 }
 
 # The four definitions are CRAG's own words (Yang et al., arXiv 2406.04744,
-# section 4.1); the three rules are this project's.
+# section 4.1); the four rules are this project's.
 CRAG_SYSTEM_PROMPT = f"""\
 You grade the response a University of Florence student assistant gave to a \
 student's question, against a reference answer written from the university's \
@@ -67,7 +68,7 @@ clarify the original question.
 - "incorrect": The response provides wrong or irrelevant information to answer \
 the user's question.
 
-Three rules decide the hard cases:
+Four rules decide the hard cases:
 - The reference answer decides what is correct. The response may be in another \
 language than the reference: grade what it says, never the language it says \
 it in.
@@ -77,6 +78,10 @@ it in.
 response that says so is correct, not missing: "perfect" when it also tells \
 the student where to ask, as the reference does, "acceptable" when it does \
 not. A response that answers such a question anyway is "incorrect".
+- When the reference does answer the question, a response that only says it \
+cannot find the answer, or that its sources do not give it, is "missing". It \
+is "incorrect" when it also states something the reference contradicts, such \
+as that what the student asks for does not exist or cannot be done.
 
 {QUOTED_CLAUSE}
 
@@ -114,9 +119,10 @@ class JudgeCompleter:
 
 
 def grade(completer: Completer, question: str, answer: str, reference: str) -> CragVerdict | None:
-    """One verdict on one answer. None where the judge gives none (its reply
-    is no valid verdict, the server refuses): counted, never scored as 0, and
-    the run goes on."""
+    """One verdict on one answer, read without its `[n]` marks: the judge is
+    not shown the excerpts they name, and the format checks grade them. None
+    where the judge gives none (its reply is no valid verdict, the server
+    refuses): counted, never scored as 0, and the run goes on."""
     messages: list[Message] = [
         {"role": "system", "content": CRAG_SYSTEM_PROMPT},
         {
@@ -124,7 +130,7 @@ def grade(completer: Completer, question: str, answer: str, reference: str) -> C
             "content": (
                 f"Question:\n{quote(question)}\n\n"
                 f"Reference answer:\n{quote(reference)}\n\n"
-                f"Response:\n{quote(answer)}"
+                f"Response:\n{quote(uncited(answer))}"
             ),
         },
     ]
