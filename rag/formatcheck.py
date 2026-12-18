@@ -43,15 +43,17 @@ _ACADEMIC_YEAR = re.compile(
 )
 _CITATION = re.compile(r"[ \t]*\[(?:(\d+)|None)\]")
 # Code and math, where `nodes[0]` or `\sqrt[3]{x}` holds no citation: a fence
-# runs to its closing fence, a code span to a run of as many backticks
-# (CommonMark), display math stays within its paragraph, and `$` pairs as in
-# pandoc, so `$3,000 [2] and $1,200` holds no math.
+# runs to its closing fence and a code span to a run of as many backticks
+# (CommonMark), a span within its line, and a mark may follow a closing fence
+# on its line; display math stays within its paragraph, and `$` pairs as in
+# pandoc, so `$3,000 [2] and $1,200` or `300$ [1] e 1.200$` holds no math.
 _PARAGRAPH = r"(?:(?!\n[ \t]*\n).)+?"
 _VERBATIM = re.compile(
-    r"^[ \t]*(?P<fence>`{3,}|~{3,}).*?(?:^[ \t]*(?P=fence)|\Z)"
-    rf"|(?P<ticks>`+)(?!`){_PARAGRAPH}(?<!`)(?P=ticks)(?!`)"
+    r"^[ \t]*(?P<fence>`{3,}(?![^\n]*`)|~{3,}).*?"
+    r"(?:^[ \t]*(?P=fence)[`~]*(?=[ \t]*(?:$|\[))|\Z)"
+    r"|(?<!`)(?P<ticks>`+)(?!`)[^\n]+?(?<!`)(?P=ticks)(?!`)"
     rf"|\$\${_PARAGRAPH}\$\$|\\\[{_PARAGRAPH}\\\]|\\\([^\n]+?\\\)"
-    r"|(?<![\\$])\$(?=[^\s$])[^$\n]*?(?<=\S)(?<!\\)\$(?![\d$])",
+    r"|(?<![\\$\d])\$(?=[^\s$])[^$\n]*?(?<=\S)(?<!\\)\$(?![\d$])",
     re.DOTALL | re.MULTILINE,
 )
 _STEP = re.compile(r"^[\s>*_#-]*(\d{1,2})[.)、\N{FULLWIDTH FULL STOP}]", re.MULTILINE)
