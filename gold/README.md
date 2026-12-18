@@ -11,6 +11,7 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 | `campus-autogrow.jsonl` | `g` | 7 questions | questions whose answer pages are deliberately **not** in the index (form PDFs included), for the automatic-growth acceptance run | drafted by `rag.golddraft` from the outlink graph, checked the same way |
 | `real.jsonl` | `r` | 50 campus base questions, each in IT, EN and ZH: 150 rows | the real-questions set: questions students ask about the campus, scored by URL and by the CRAG judge; its course part, Intelligenza Artificiale's, is 🔜 M3 `#268` | drawn by section from students' questions, the official FAQ and written ones, reworded and written in three languages by Claude; reference answers written by Claude from the crawl and checked by a second Claude reading (section "The real-questions set") |
 | `relevance-gate.jsonl` | — | 20 URLs: 10 relevant, 10 irrelevant | the relevance gate's labelled set; not questions (section below) | drafted by an LLM, checked by Claude, sampled by the author |
+| `judge-answers.jsonl` | — | 30 answers of `m3-real-run1`: perfect 6 · acceptable 13 · missing 6 · incorrect 5 | the labelled answers the judge's agreement is measured on; not questions (section below) | two blind Claude passes, which agreed on 28, and a third Claude reading of the other 2 |
 | `near-duplicates.jsonl` | — | 276 pairs of web chunks: 211 same, 65 different | the labelled set the near-duplicate threshold is chosen on; not questions (section below) | labelled by Claude pair by pair, 20 pairs sampled by the author |
 
 **Acceptance thresholds**, owned here:
@@ -130,7 +131,7 @@ One question per line, for example the first row of `smoke.jsonl`:
 
 ## judge-answers.jsonl
 
-🔜 M3 `#21`: the labelled answers on which the judge's agreement is measured, against labels no Qwen model gave. **Not a gold question**: a row names an answer a run froze and the level it was given. This section fixes how the answers are drawn and labelled, and is committed before any verdict exists.
+🔶 the 30 labels are `gold/judge-answers.jsonl`; the judge's agreement with them is 🔜 M3 `#21`. The labelled answers on which the judge's agreement is measured, against labels no Qwen model gave. **Not a gold question**: a row names an answer a run froze and the level it was given. This section fixes how the answers are drawn and labelled, and is committed before any verdict exists.
 
 **Sample.** 30 answers of the baseline run on the real-questions set's campus part, on 30 different base questions, so that no question is labelled in two languages. The campus base questions, in the file's order, are shuffled by `random.Random(20261207).shuffle`: the first 10 give their Italian row, the next 10 their English row, the next 10 their Chinese row. The stratum is the locale. The baseline runs before the course part exists (`#268`), so the judge's agreement is measured on campus answers.
 
@@ -144,7 +145,7 @@ One question per line, for example the first row of `smoke.jsonl`:
 | --- | --- |
 | `run_id` | the run whose frozen answers the row labels, in `data/eval/<run_id>/answers.jsonl`, outside git |
 | `id` | the question's id in that run |
-| `label` | the level the author gave the answer |
+| `label` | the level the two passes agreed on, or the third reading's where they did not |
 | `note` | the reason for the label, read again where the judge disagrees |
 
 ## Writing rules
