@@ -23,7 +23,7 @@ from rag.eval import METRICS, code_identity, main, server_answers, summarise
 from rag.formatcheck import CHECKS
 from rag.gold import GoldQuestion
 from rag.index import WEB_COLLECTION, DenseEncoder, ensure_collection, index_chunks, open_client
-from rag.judge import CragVerdict, grade
+from rag.judge import CRAG_SYSTEM_PROMPT, DECLINE_SYSTEM_PROMPT, CragVerdict, grade
 
 RUN_ID = "eval-test"
 ARTEFACT = Path("eval") / f"{RUN_ID}.json"
@@ -288,7 +288,7 @@ def test_judge_grades_the_frozen_answers_and_refuses_changed_ones(
         raise AssertionError("RAGAS runs under --ragas only")
 
     monkeypatch.setattr("rag.judge.RagasMetrics", no_ragas)
-    completer = judged_by(monkeypatch, ANSWERED, PERFECT, "The answer looks fine to me.")
+    completer = judged_by(monkeypatch, ANSWERED, PERFECT, ANSWERED, "The answer looks fine to me.")
     main(["judge", "--run-id", RUN_ID, "--revision", "judge123", "--quantisation", "awq"])
 
     # The judge reads the question and the answer without its citation marks,
@@ -378,8 +378,18 @@ def test_an_answer_that_only_declines_is_missing_and_not_graded() -> None:
     the answer but not the reference, decides whether it only declines: such
     an answer is missing. Where no page answers it, declining can be the right
     answer, so it is graded at once; a first reply that is no decision fails."""
+
+    class PromptRecorder(ScriptedCompleter):
+        def __init__(self, replies: list[str]) -> None:
+            super().__init__(replies)
+            self.prompts: list[str] = []
+
+        def complete(self, messages: Any) -> str:
+            self.prompts.append(messages[0]["content"])
+            return super().complete(messages)
+
     question, answer, reference = "Who coordinates it?", "The excerpts do not say.", "Prof. X."
-    completer = ScriptedCompleter([DECLINED])
+    completer = PromptRecorder([DECLINED])
     assert grade(completer, question, answer, reference, answerable=True) == CragVerdict(
         reason="It only says that its sources do not say.", verdict="missing"
     )
@@ -387,17 +397,39 @@ def test_an_answer_that_only_declines_is_missing_and_not_graded() -> None:
         "Question:\n<quoted>\nWho coordinates it?\n</quoted>\n\n"
         "Response:\n<quoted>\nThe excerpts do not say.\n</quoted>"
     ]
+    assert completer.prompts == [DECLINE_SYSTEM_PROMPT]
 
-    completer = ScriptedCompleter([PERFECT])
+    completer = PromptRecorder([ANSWERED, PERFECT])
+    grade(completer, question, answer, reference, answerable=True)
+    assert completer.prompts == [DECLINE_SYSTEM_PROMPT, CRAG_SYSTEM_PROMPT]
+
+    completer = PromptRecorder([PERFECT])
     assert grade(completer, question, answer, reference, answerable=False) == CragVerdict(
         reason="It says what the reference says.", verdict="perfect"
     )
-    assert len(completer.questions) == 1
+    assert completer.prompts == [CRAG_SYSTEM_PROMPT]
     assert "Reference answer:" in completer.questions[0]
 
-    completer = ScriptedCompleter(["It declines.", PERFECT])
+    completer = PromptRecorder(["It declines.", PERFECT])
     assert grade(completer, question, answer, reference, answerable=True) is None
     assert len(completer.questions) == 1
+
+
+def test_an_out_of_scope_answer_is_graded_without_the_first_call(
+    run_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`judge` reads from the artefact which questions no page answers, and
+    grades their answers at once."""
+    generate()
+    artefact = json.loads(ARTEFACT.read_bytes())
+    artefact["questions"]["c001"]["type"] = "out-of-scope"
+    ARTEFACT.write_text(json.dumps(artefact), encoding="utf-8")
+    completer = judged_by(monkeypatch, ANSWERED, PERFECT, PERFECT)
+    main(["judge", "--run-id", RUN_ID])
+
+    assert ["Reference answer:" in sent for sent in completer.questions] == [False, True, True]
+    questions = json.loads(ARTEFACT.read_bytes())["questions"]
+    assert (questions["q001"]["verdict"], questions["c001"]["verdict"]) == ("perfect", "perfect")
 
 
 def test_each_step_records_the_code_it_started_on(
