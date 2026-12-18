@@ -1,5 +1,5 @@
-"""The judge's calibration (#21): which answers of a baseline run the author
-labels, and the sheet they label them on.
+"""The judge's calibration (#21): which answers of a baseline run are
+labelled, and the sheet they are labelled on.
 
 The rule is gold/README.md's, section "judge-answers.jsonl", committed before
 any verdict: the run's base questions in the gold file's order, shuffled

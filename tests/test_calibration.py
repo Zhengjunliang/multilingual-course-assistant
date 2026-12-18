@@ -12,7 +12,7 @@ from rag.eval import main
 from rag.gold import load_gold
 
 # gold/README.md, section "judge-answers.jsonl", on gold/real.jsonl's 50 base
-# questions: the answers of the baseline run m3-real-run1 the author labels.
+# questions: the answers of the baseline run m3-real-run1 that are labelled.
 REAL_SAMPLE = [
     *("r003-it", "r039-it", "r004-it", "r027-it", "r034-it"),
     *("r026-it", "r012-it", "r044-it", "r040-it", "r033-it"),
@@ -90,7 +90,7 @@ def test_the_label_sheet_holds_what_the_judge_reads_and_keeps_a_sheet_already_wr
     for withheld in ("[1]", "excerpt the judge never sees", "year-sensitive", "verdict"):
         assert withheld not in sheet
 
-    # A second run would overwrite the author's labels: it refuses.
+    # A second run would overwrite the labels: it refuses.
     (answers.parent / "label-sheet.md").write_text("label: perfect", encoding="utf-8")
     with pytest.raises(SystemExit, match="may hold labels"):
         main(["label-sheet", "--run-id", RUN_ID])
