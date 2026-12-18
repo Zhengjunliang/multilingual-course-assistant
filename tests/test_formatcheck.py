@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from rag.formatcheck import CHECKS, run_checks
+from rag.formatcheck import CHECKS, run_checks, uncited
 
 EXCERPTS = [
     "Segreteria studenti: Segreteria.Ingegneria@unifi.it, tel. +39 055-2757000.",
@@ -61,6 +61,16 @@ def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:
     assert check("citations", "The responsible professor cannot be identified. [None]") is False
     refusal = "I could not find course material relevant to this question."
     assert check("citations", refusal, contexts=[], refused=True) is None
+
+
+def test_an_answer_without_its_citation_marks_keeps_the_rest_of_its_text() -> None:
+    assert uncited("Lessons start in September [2][3], see the office [1].") == (
+        "Lessons start in September, see the office."
+    )
+    assert uncited("目前仅处于筹备阶段[1]。") == "目前仅处于筹备阶段。"
+    assert uncited("cannot be identified. [None]") == "cannot be identified."
+    assert uncited("- Hold a degree.\n\n[2][3][4]") == "- Hold a degree.\n\n"
+    assert uncited("Year 2 of the 2026/27 call [12]") == "Year 2 of the 2026/27 call"
 
 
 def test_an_answer_is_in_its_question_s_language() -> None:
