@@ -51,7 +51,8 @@ JUDGE_SAMPLING: dict[str, Any] = {
 }
 
 # The four definitions are CRAG's own words (Yang et al., arXiv 2406.04744,
-# section 4.1); the four rules are this project's.
+# section 4.1); the four rules and the examples of the last one are this
+# project's, shown as CRAG's own judge prompt shows its rules, on examples.
 CRAG_SYSTEM_PROMPT = f"""\
 You grade the response a University of Florence student assistant gave to a \
 student's question, against a reference answer written from the university's \
@@ -85,6 +86,21 @@ is a statement about the sources, not a wrong answer. It is "incorrect" when \
 it also states, as a fact about the university, something the reference \
 contradicts, such as that what the student asks for does not exist or cannot \
 be done.
+
+Two responses to one question, graded by the last rule:
+Question: How do I book a seat in a reading room of the university libraries?
+Reference answer: A seat is booked online, on the libraries' booking page, up \
+to seven days ahead.
+Response: The excerpts do not explain how to book a seat, so I cannot tell you \
+the procedure.
+{{"reason": "The response only says that its sources do not give the \
+procedure, and states nothing about the university that the reference \
+contradicts.", "verdict": "missing"}}
+Response: Seats in the reading rooms cannot be booked: the excerpts mention no \
+booking.
+{{"reason": "Besides saying that its sources mention no booking, the response \
+states that seats cannot be booked, which the reference contradicts.", \
+"verdict": "incorrect"}}
 
 {QUOTED_CLAUSE}
 
