@@ -131,7 +131,7 @@ One question per line, for example the first row of `smoke.jsonl`:
 
 ## judge-answers.jsonl
 
-🔶 the 30 labels are `gold/judge-answers.jsonl`; the judge's agreement with them is 🔜 M3 `#21`. The labelled answers on which the judge's agreement is measured, against labels no Qwen model gave. **Not a gold question**: a row names an answer a run froze and the level it was given. This section fixes how the answers are drawn and labelled, and is committed before any verdict exists.
+🔶 the 30 labels are `gold/judge-answers.jsonl`, and `python -m rag.eval measure-judge gold/judge-answers.jsonl` (`rag/calibration.py`) prints the judge's agreement with them; the baseline's number is 🔜 M3 `#21`. The labelled answers on which the judge's agreement is measured, against labels no Qwen model gave. **Not a gold question**: a row names an answer a run froze and the level it was given. This section fixes how the answers are drawn and labelled, and is committed before any verdict exists.
 
 **Sample.** 30 answers of the baseline run on the real-questions set's campus part, on 30 different base questions, so that no question is labelled in two languages. The campus base questions, in the file's order, are shuffled by `random.Random(20261207).shuffle`: the first 10 give their Italian row, the next 10 their English row, the next 10 their Chinese row. The stratum is the locale. The baseline runs before the course part exists (`#268`), so the judge's agreement is measured on campus answers.
 

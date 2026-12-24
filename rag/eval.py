@@ -15,7 +15,9 @@ hold no text. `judge` gives each frozen answer one verdict on CRAG's four
 levels (rag/judge.py), the main score, summed per type and per locale, and
 with `--ragas` scores RAGAS's four metrics too; its numbers and identity go
 to the same file, and its reasons beside the answers. `label-sheet` draws
-the answers whose labels measure the judge (rag/calibration.py).
+the answers whose labels measure the judge, and `measure-judge` measures it
+against them (rag/calibration.py); `report` prints a judged run's
+cross-lingual gap (rag/gap.py).
 
 Each question's numbers are kept under `questions`; every block above them is
 summed from there, so the two steps cannot disagree about a total.
@@ -34,6 +36,8 @@ without `--ragas` an artefact holding RAGAS scores, which it would drop.
     uv run python -m rag.eval judge --run-id <run_id>
     uv run python -m rag.eval judge --run-id <run_id> --ragas --max-answers 50
     uv run python -m rag.eval label-sheet --run-id <run_id>
+    uv run python -m rag.eval measure-judge gold/judge-answers.jsonl
+    uv run python -m rag.eval report --run-id <run_id>
 """
 
 from __future__ import annotations
@@ -124,24 +128,25 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def git(*args: str) -> str | None:
+    """What git prints; None without git, outside a repository or on an error."""
+    program = shutil.which("git")
+    if program is None:
+        return None
+    reply = subprocess.run(  # noqa: S603 - fixed argv, no shell
+        [program, *args], capture_output=True, text=True, check=False
+    )
+    return reply.stdout.strip() if reply.returncode == 0 else None
+
+
 def code_identity() -> dict[str, Any]:
     """The commit the run's code is, and whether the tree held changes on top."""
-    git = shutil.which("git")
-    if git is None:
-        return {"commit": None, "dirty": None}
-
-    def run(*args: str) -> str | None:
-        reply = subprocess.run(  # noqa: S603 - fixed argv, no shell, no user input
-            [git, *args], capture_output=True, text=True, check=False
-        )
-        return reply.stdout.strip() if reply.returncode == 0 else None
-
-    commit = run("rev-parse", "HEAD")
+    commit = git("rev-parse", "HEAD")
     if commit is None:
         return {"commit": None, "dirty": None}
     # The artefacts of earlier runs wait uncommitted in their directory while
     # the next runs start; they are output, not code.
-    status = run("status", "--porcelain", "--", ".", f":(exclude){ARTEFACT_DIR.as_posix()}")
+    status = git("status", "--porcelain", "--", ".", f":(exclude){ARTEFACT_DIR.as_posix()}")
     return {"commit": commit, "dirty": None if status is None else bool(status)}
 
 
@@ -546,8 +551,8 @@ def generate(args: argparse.Namespace) -> None:
     checkpoint.finish()
 
 
-def load_run(run_id: str) -> tuple[Path, dict[str, Any], list[FrozenAnswer]]:
-    """A generated run's artefact path, its artefact and its frozen answers."""
+def load_artefact(run_id: str) -> tuple[Path, dict[str, Any]]:
+    """A generated run's artefact, after the path it is at."""
     path = ARTEFACT_DIR / f"{run_id}.json"
     artefact: dict[str, Any] = json.loads(path.read_bytes())
     if any({"type", "format"} - row.keys() for row in artefact["questions"].values()):
@@ -555,6 +560,12 @@ def load_run(run_id: str) -> tuple[Path, dict[str, Any], list[FrozenAnswer]]:
             f"{path} was generated before the question types and the format checks, "
             "which the judge's numbers and #21's sample read: use a run generated since"
         )
+    return path, artefact
+
+
+def load_run(run_id: str) -> tuple[Path, dict[str, Any], list[FrozenAnswer]]:
+    """A generated run's artefact path, its artefact and its frozen answers."""
+    path, artefact = load_artefact(run_id)
     answers_path = Path(artefact["answers"]["path"])
     # The answers are frozen: a file changed since `generate` would be read
     # under the identity of answers it no longer holds.
@@ -748,11 +759,31 @@ def main(argv: list[str] | None = None) -> None:
     )
     third.add_argument("--run-id", required=True)
 
+    fourth = steps.add_parser(
+        "measure-judge", help="the judge's agreement with the labelled answers of its run"
+    )
+    fourth.add_argument("labels", type=Path)
+
+    fifth = steps.add_parser(
+        "report", help="a judged run's scores in English and Chinese against Italian"
+    )
+    fifth.add_argument("--run-id", required=True)
+
     args = parser.parse_args(argv)
     if args.step == "label-sheet":
         from rag.calibration import write_label_sheet
 
         print(f"label sheet: {write_label_sheet(args.run_id)}")
+        return
+    if args.step == "measure-judge":
+        from rag.calibration import measure_judge
+
+        measure_judge(args.labels)
+        return
+    if args.step == "report":
+        from rag.gap import report
+
+        report(args.run_id)
         return
     if args.max_answers is not None and args.max_answers < 1:
         parser.error("--max-answers must be at least 1")
