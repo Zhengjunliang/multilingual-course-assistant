@@ -1,13 +1,15 @@
-"""rag.calibration: the answers #21 labels, and the sheet they are labelled on."""
+"""rag.calibration: the answers #21 labels, the sheet they are labelled on, and
+the judge's agreement with the labels."""
 
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
 
-from rag.calibration import judge_sample
+from rag.calibration import alpha, judge_sample, ordinal
 from rag.eval import main
 from rag.gold import load_gold
 
@@ -95,3 +97,105 @@ def test_the_label_sheet_holds_what_the_judge_reads_and_keeps_a_sheet_already_wr
     with pytest.raises(SystemExit, match="may hold labels"):
         main(["label-sheet", "--run-id", RUN_ID])
     assert (answers.parent / "label-sheet.md").read_text(encoding="utf-8") == "label: perfect"
+
+
+@pytest.mark.parametrize(
+    ("difference", "published"),
+    [
+        (lambda margins, one, other: float(one != other), 0.743),
+        (ordinal, 0.815),
+        (lambda margins, one, other: float((one - other) ** 2), 0.849),
+    ],
+    ids=["nominal", "ordinal", "interval"],
+)
+def test_alpha_gives_the_published_values(
+    difference: Callable[[Sequence[float], int, int], float], published: float
+) -> None:
+    """The worked example of Krippendorff's *Computing Krippendorff's
+    Alpha-Reliability* (2011): four observers, twelve units, ratings missing."""
+    observers = [
+        [1, 2, 3, 3, 2, 1, 4, 1, 2, None, None, None],
+        [1, 2, 3, 3, 2, 2, 4, 1, 2, 5, None, 3],
+        [None, 3, 3, 3, 2, 3, 4, 2, 2, 5, 1, None],
+        [1, 2, 3, 3, 2, 4, 4, 1, 2, 5, 1, None],
+    ]
+    units = [
+        [rating - 1 for rating in unit if rating is not None]
+        for unit in zip(*observers, strict=True)
+    ]
+    value = alpha(units, 5, difference)
+    assert value is not None
+    assert round(value, 3) == published
+
+
+def test_alpha_is_undefined_when_every_rating_is_the_same() -> None:
+    assert alpha([(1, 1), (1, 1)], 4) is None
+
+
+def test_the_judge_is_measured_against_labels_frozen_before_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    replies = {"log": "abc1234", "status": ""}
+    monkeypatch.setattr("rag.calibration.git", lambda command, *args: replies[command])
+    questions: dict[str, dict[str, object]] = {
+        f"b{n:03}-{locale}": {"base": f"b{n:03}", "type": "fact", "format": {}}
+        for n in range(1, 31)
+        for locale in ("it", "en", "zh")
+    }
+    sample = judge_sample(questions)
+    artefact = tmp_path / "eval" / f"{RUN_ID}.json"
+    artefact.parent.mkdir()
+    labels = Path("labels.jsonl")
+
+    def measure(verdicts: dict[str, str], labelled: Sequence[str] = sample) -> list[str]:
+        """Every answer labelled acceptable, and graded so unless `verdicts` says otherwise."""
+        rows = {
+            key: row | {"verdict": verdicts.get(key, "acceptable")}
+            for key, row in questions.items()
+        }
+        artefact.write_text(json.dumps({"questions": rows}), encoding="utf-8")
+        labels.write_text(
+            "".join(
+                json.dumps(
+                    {"run_id": RUN_ID, "id": key, "label": "acceptable", "note": f"Why {key}."}
+                )
+                + "\n"
+                for key in labelled
+            ),
+            encoding="utf-8",
+        )
+        main(["measure-judge", labels.as_posix()])
+        return capsys.readouterr().out.splitlines()
+
+    generous, severe, worst, ungraded = sample[:4]
+    lines = measure(
+        {generous: "perfect", severe: "missing", worst: "incorrect", ungraded: "failed"}
+    )
+    assert lines[0] == f"{generous} acceptable -> perfect [Why {generous}.]"
+    assert lines[3] == f"{ungraded} acceptable -> failed [Why {ungraded}.]"
+    assert lines[4] == f"{sample[4]} acceptable -> acceptable"
+    assert lines[30].split() == ["label", "perfect", "acceptable", "missing", "incorrect", "all"]
+    assert lines[32].split() == ["acceptable", "1", "26", "1", "1", "29"]
+    assert lines[35].split() == ["all", "1", "26", "1", "1", "29"]
+    assert "the judge is more generous: 1, more severe: 2" in lines
+    assert f"failed: {ungraded}" in lines
+    assert "labels: labels.jsonl, commit abc1234" in lines
+    assert lines[-2:] == ["agreement, perfect and acceptable as one: 27/29", "agreement: 26/29"]
+
+    with pytest.raises(SystemExit, match="does not label the answers drawn"):
+        measure({}, sample[1:])
+    replies["status"] = " M labels.jsonl"
+    with pytest.raises(SystemExit, match="not committed as it stands"):
+        measure({})
+    replies["status"] = ""
+    artefact.write_text(json.dumps({"questions": questions}), encoding="utf-8")
+    labels.write_text(
+        "".join(
+            json.dumps({"run_id": RUN_ID, "id": key, "label": "missing", "note": ""}) + "\n"
+            for key in sample
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit, match="holds no verdicts"):
+        main(["measure-judge", labels.as_posix()])
