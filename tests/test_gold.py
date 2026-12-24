@@ -137,12 +137,12 @@ DRAFTED_PREFIXES = {"campus.jsonl": "c", "campus-autogrow.jsonl": "g"}
 
 
 def committed_question_sets() -> dict[str, list[dict[str, object]]]:
-    """Every committed gold file whose rows carry an `id`; the relevance-gate labels do not."""
+    """Every committed gold file whose rows ask a question; the labelled sets' do not."""
     sets = {}
     for path in sorted(GOLD_DIR.glob("*.jsonl")):
         lines = path.read_text(encoding="utf-8").splitlines()
         rows = [json.loads(line) for line in lines if line.strip()]
-        if rows and "id" in rows[0]:
+        if rows and "question" in rows[0]:
             sets[path.name] = rows
     return sets
 
