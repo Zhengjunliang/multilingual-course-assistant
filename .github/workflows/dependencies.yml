@@ -60,10 +60,10 @@ jobs:
           # leaves to Dependabot's alerts.
           fail-on-severity: low
           fail-on-scopes: runtime
-          # The audit job's two accepted advisories, which this pull request
-          # brings in with ragas; no release fixes either. docs/security.md,
-          # the table of accepted risks, says when each goes.
-          allow-ghsas: GHSA-95ww-475f-pr4f, GHSA-w8v5-vhqr-4h9v
+          # The audit job's accepted advisory, diskcache's, which ragas
+          # brings in; no release fixes it. docs/security.md, the table of
+          # accepted risks, says when it goes.
+          allow-ghsas: GHSA-w8v5-vhqr-4h9v
           # On by default; licences are not the question this check answers.
           license-check: false
 
@@ -96,16 +96,15 @@ jobs:
         # looks each pin up on PyPI, where a labelled version is a 404 that it
         # reports as a skip and exits 0 on.
         #
-        # Two advisories are ignored, both with no fixed release: ragas's SSRF
-        # and diskcache's pickle, which ragas brings in. accelerate's, accepted
-        # as well, is one the advisory databases no longer name.
-        # Why each is out of reach, and when its flag goes: docs/security.md,
-        # the table of accepted risks.
+        # One advisory is ignored, with no fixed release: diskcache's pickle,
+        # which ragas brings in. accelerate's, accepted as well, is one the
+        # advisory databases no longer name. Why each is out of reach, and when
+        # its flag goes: docs/security.md, the table of accepted risks.
         run: |
           uv export --locked --no-emit-project --no-hashes -o requirements.txt
           sed -E -i 's/(==[^ ;+]+)\+[^ ;]+/\1/' requirements.txt
           uvx pip-audit --no-deps --disable-pip -r requirements.txt \
-            --ignore-vuln GHSA-95ww-475f-pr4f --ignore-vuln GHSA-w8v5-vhqr-4h9v
+            --ignore-vuln GHSA-w8v5-vhqr-4h9v
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
