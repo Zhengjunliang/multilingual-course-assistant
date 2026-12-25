@@ -1,0 +1,4308 @@
+{
+  "run_id": "m3-real-run1",
+  "generated_at": "2026-12-18T14:27:11+00:00",
+  "code": {
+    "commit": "5df62530f39eaa58425af891d8566dad5b16a7a1",
+    "dirty": false
+  },
+  "gold": {
+    "path": "gold/real.jsonl",
+    "sha256": "df8f5c0658914197b42d91415c9193c466b40efbc40519abca45dd5ba009b76f",
+    "references": "7ca124ebd438b378f85c315d1650f1e10821f70683290f32ac49112aa371f7a8"
+  },
+  "index": {
+    "points": {
+      "slides": {
+        "points": 2669
+      },
+      "unifi_web": {
+        "points": 72054,
+        "runs": {
+          "crawl-20261215-221634": 72054
+        }
+      }
+    },
+    "snapshot": {
+      "directory": "20261216-165050",
+      "taken_at": "2026-12-16T16:50:50+00:00",
+      "sha256": {
+        "slides": "d8bcd4dafb334713e0565b7077fe87af816f316283041110f2ec8fb52b9bec35",
+        "unifi_web": "acba4340e9047e2c9310747aceb4f55845a4289193de4b807d206ea33bf8e58f"
+      }
+    },
+    "ingest_source": "crawl",
+    "ingest_run_id": null
+  },
+  "retrieval_settings": {
+    "dense_model": "Qwen/Qwen3-Embedding-0.6B",
+    "rerank_model": "Qwen/Qwen3-Reranker-0.6B",
+    "rank_depth": 10,
+    "top_k": 5,
+    "relevance_cutoff": 0.5
+  },
+  "system": {
+    "model": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "quantisation": "fp16",
+    "server": {
+      "version": "0.32.0"
+    },
+    "sampling": {
+      "temperature": 0.0,
+      "seed": 0
+    }
+  },
+  "resumed": 0,
+  "answers": {
+    "path": "data/eval/m3-real-run1/answers.jsonl",
+    "sha256": "83ff6b4191f6de6977af77c0151281eaee87a98b94c336c05b40a5d2f48fa764",
+    "refused": {
+      "all": 0,
+      "en": 0,
+      "it": 0,
+      "zh": 0
+    }
+  },
+  "questions": {
+    "r001-it": {
+      "locale": "it",
+      "base": "r001",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 7
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.5974689978564993,
+        "context_precision": 0.499999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r001-en": {
+      "locale": "en",
+      "base": "r001",
+      "type": "fact",
+      "rank": {
+        "rerank": 2,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.5555555555555556,
+        "answer_relevancy": 0.9360607113937987,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r001-zh": {
+      "locale": "zh",
+      "base": "r001",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.9230769230769231,
+        "answer_relevancy": 0.7485823544166967,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r002-it": {
+      "locale": "it",
+      "base": "r002",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.5344245390816673,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r002-en": {
+      "locale": "en",
+      "base": "r002",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 4,
+        "fusion": 7
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.833958120511035,
+        "context_precision": 0.699999999965,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r002-zh": {
+      "locale": "zh",
+      "base": "r002",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 8,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.7142857142857143,
+        "answer_relevancy": 0.6931107586266431,
+        "context_precision": 0.0,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r003-it": {
+      "locale": "it",
+      "base": "r003",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7098393160977776,
+        "context_precision": 0.99999999995,
+        "context_recall": 1.0
+      }
+    },
+    "r003-en": {
+      "locale": "en",
+      "base": "r003",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.9782488426284406,
+        "context_precision": 0.7555555555303703,
+        "context_recall": 1.0
+      }
+    },
+    "r003-zh": {
+      "locale": "zh",
+      "base": "r003",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.7925498061020755,
+        "context_precision": 0.99999999995,
+        "context_recall": 1.0
+      }
+    },
+    "r004-it": {
+      "locale": "it",
+      "base": "r004",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.2857142857142857,
+        "answer_relevancy": 0.9581116364360284,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.42857142857142855
+      }
+    },
+    "r004-en": {
+      "locale": "en",
+      "base": "r004",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": 9
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8971144140079896,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.6
+      }
+    },
+    "r004-zh": {
+      "locale": "zh",
+      "base": "r004",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.7490495001614749,
+        "context_precision": 0.8333333332916666,
+        "context_recall": 0.42857142857142855
+      }
+    },
+    "r005-it": {
+      "locale": "it",
+      "base": "r005",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.3333333333333333
+      }
+    },
+    "r005-en": {
+      "locale": "en",
+      "base": "r005",
+      "type": "procedure",
+      "rank": {
+        "rerank": 6,
+        "fusion": 6
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r005-zh": {
+      "locale": "zh",
+      "base": "r005",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.3333333333333333
+      }
+    },
+    "r006-it": {
+      "locale": "it",
+      "base": "r006",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": 8
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.0,
+        "answer_relevancy": 0.7803647243398097,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.5555555555555556
+      }
+    },
+    "r006-en": {
+      "locale": "en",
+      "base": "r006",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r006-zh": {
+      "locale": "zh",
+      "base": "r006",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 10,
+        "fusion": 7
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.16666666666666666,
+        "answer_relevancy": 0.8836998967910173,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r007-it": {
+      "locale": "it",
+      "base": "r007",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 10,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": "failed",
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r007-en": {
+      "locale": "en",
+      "base": "r007",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r007-zh": {
+      "locale": "zh",
+      "base": "r007",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.1111111111111111
+      }
+    },
+    "r008-it": {
+      "locale": "it",
+      "base": "r008",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.9999999999,
+        "context_recall": 0.5714285714285714
+      }
+    },
+    "r008-en": {
+      "locale": "en",
+      "base": "r008",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r008-zh": {
+      "locale": "zh",
+      "base": "r008",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r009-it": {
+      "locale": "it",
+      "base": "r009",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.527681214617965,
+        "context_precision": 0.32499999998375,
+        "context_recall": 0.08333333333333333
+      }
+    },
+    "r009-en": {
+      "locale": "en",
+      "base": "r009",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.999999999975,
+        "context_recall": 0.8333333333333334
+      }
+    },
+    "r009-zh": {
+      "locale": "zh",
+      "base": "r009",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.6973464458775495,
+        "context_precision": 0.7555555555303703,
+        "context_recall": 0.9
+      }
+    },
+    "r010-it": {
+      "locale": "it",
+      "base": "r010",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 5,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r010-en": {
+      "locale": "en",
+      "base": "r010",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r010-zh": {
+      "locale": "zh",
+      "base": "r010",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7309541025998667,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r011-it": {
+      "locale": "it",
+      "base": "r011",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 2,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7082475627874691,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r011-en": {
+      "locale": "en",
+      "base": "r011",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 3,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9551134331083669,
+        "context_precision": 0.6388888888675925,
+        "context_recall": 1.0
+      }
+    },
+    "r011-zh": {
+      "locale": "zh",
+      "base": "r011",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.870763257243785,
+        "context_precision": 0.8666666666377778,
+        "context_recall": 1.0
+      }
+    },
+    "r012-it": {
+      "locale": "it",
+      "base": "r012",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.4499999999775,
+        "context_recall": 0.5
+      }
+    },
+    "r012-en": {
+      "locale": "en",
+      "base": "r012",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.49999999995,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r012-zh": {
+      "locale": "zh",
+      "base": "r012",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": false,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6757524991851269,
+        "context_precision": 0.0,
+        "context_recall": 1.0
+      }
+    },
+    "r013-it": {
+      "locale": "it",
+      "base": "r013",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r013-en": {
+      "locale": "en",
+      "base": "r013",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 3,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.7142857142857143,
+        "answer_relevancy": 0.9106745851662958,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    "r013-zh": {
+      "locale": "zh",
+      "base": "r013",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 3,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.249999999975,
+        "context_recall": 0.75
+      }
+    },
+    "r014-it": {
+      "locale": "it",
+      "base": "r014",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 7,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7562091299223576,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r014-en": {
+      "locale": "en",
+      "base": "r014",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8695745224544414,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r014-zh": {
+      "locale": "zh",
+      "base": "r014",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.42857142857142855,
+        "answer_relevancy": 0.8428895181600028,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r015-it": {
+      "locale": "it",
+      "base": "r015",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.2857142857142857,
+        "answer_relevancy": 0.6719752261179509,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r015-en": {
+      "locale": "en",
+      "base": "r015",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9465062683598354,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    "r015-zh": {
+      "locale": "zh",
+      "base": "r015",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8038612915273334,
+        "context_precision": 0.0,
+        "context_recall": 1.0
+      }
+    },
+    "r016-it": {
+      "locale": "it",
+      "base": "r016",
+      "type": "fact",
+      "rank": {
+        "rerank": 4,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6676928868597561,
+        "context_precision": 0.0,
+        "context_recall": 1.0
+      }
+    },
+    "r016-en": {
+      "locale": "en",
+      "base": "r016",
+      "type": "fact",
+      "rank": {
+        "rerank": 2,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.7777777777777778,
+        "answer_relevancy": 0.9387823871930567,
+        "context_precision": 0.3333333333,
+        "context_recall": 1.0
+      }
+    },
+    "r016-zh": {
+      "locale": "zh",
+      "base": "r016",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7048418420183534,
+        "context_precision": 0.36666666664833336,
+        "context_recall": 1.0
+      }
+    },
+    "r017-it": {
+      "locale": "it",
+      "base": "r017",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.8333333332916666,
+        "context_recall": 0.5
+      }
+    },
+    "r017-en": {
+      "locale": "en",
+      "base": "r017",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": 5
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 0.625
+      }
+    },
+    "r017-zh": {
+      "locale": "zh",
+      "base": "r017",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.875,
+        "answer_relevancy": 0.8346983807808486,
+        "context_precision": 0.6791666666496875,
+        "context_recall": 1.0
+      }
+    },
+    "r018-it": {
+      "locale": "it",
+      "base": "r018",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7376489281645895,
+        "context_precision": 0.19999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r018-en": {
+      "locale": "en",
+      "base": "r018",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8140349778985512,
+        "context_precision": 0.499999999975,
+        "context_recall": 0.5714285714285714
+      }
+    },
+    "r018-zh": {
+      "locale": "zh",
+      "base": "r018",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7404055551401384,
+        "context_precision": 0.0,
+        "context_recall": 0.42857142857142855
+      }
+    },
+    "r019-it": {
+      "locale": "it",
+      "base": "r019",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 9,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8637361360909752,
+        "context_precision": 0.8666666666377778,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r019-en": {
+      "locale": "en",
+      "base": "r019",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 10,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.4166666666458333,
+        "context_recall": 1.0
+      }
+    },
+    "r019-zh": {
+      "locale": "zh",
+      "base": "r019",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": 2,
+        "fusion": 6
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.5714285714285714,
+        "answer_relevancy": 0.957300293399478,
+        "context_precision": 0.99999999995,
+        "context_recall": 0.75
+      }
+    },
+    "r020-it": {
+      "locale": "it",
+      "base": "r020",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 5,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7704123625666464,
+        "context_precision": 0.249999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r020-en": {
+      "locale": "en",
+      "base": "r020",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9757246681818533,
+        "context_precision": 0.3333333333,
+        "context_recall": 0.2
+      }
+    },
+    "r020-zh": {
+      "locale": "zh",
+      "base": "r020",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 2,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7818570039635286,
+        "context_precision": 0.5833333333041666,
+        "context_recall": 1.0
+      }
+    },
+    "r021-it": {
+      "locale": "it",
+      "base": "r021",
+      "type": "procedure",
+      "rank": {
+        "rerank": 3,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": true,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7412846516569458,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r021-en": {
+      "locale": "en",
+      "base": "r021",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": true,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8599049796661541,
+        "context_precision": 0.8874999999778125,
+        "context_recall": 1.0
+      }
+    },
+    "r021-zh": {
+      "locale": "zh",
+      "base": "r021",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.8302366307002415,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r022-it": {
+      "locale": "it",
+      "base": "r022",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    "r022-en": {
+      "locale": "en",
+      "base": "r022",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 0.8951724575308251,
+        "context_precision": 0.0,
+        "context_recall": 0.5
+      }
+    },
+    "r022-zh": {
+      "locale": "zh",
+      "base": "r022",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": false,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.717918885126744,
+        "context_precision": 0.0,
+        "context_recall": 1.0
+      }
+    },
+    "r023-it": {
+      "locale": "it",
+      "base": "r023",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6104843945346586,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r023-en": {
+      "locale": "en",
+      "base": "r023",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.780723513445931,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r023-zh": {
+      "locale": "zh",
+      "base": "r023",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 3,
+        "fusion": 6
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.5916660589049709,
+        "context_precision": 0.8041666666465626,
+        "context_recall": 1.0
+      }
+    },
+    "r024-it": {
+      "locale": "it",
+      "base": "r024",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 9
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.95307695677246,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 1.0
+      }
+    },
+    "r024-en": {
+      "locale": "en",
+      "base": "r024",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8219438655387596,
+        "context_precision": 0.8333333332916666,
+        "context_recall": 0.0
+      }
+    },
+    "r024-zh": {
+      "locale": "zh",
+      "base": "r024",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.75
+      }
+    },
+    "r025-it": {
+      "locale": "it",
+      "base": "r025",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8010931400605786,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r025-en": {
+      "locale": "en",
+      "base": "r025",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 6
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7258061037944965,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r025-zh": {
+      "locale": "zh",
+      "base": "r025",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 5,
+        "fusion": 6
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": false
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7302047903991689,
+        "context_precision": 0.8041666666465626,
+        "context_recall": 1.0
+      }
+    },
+    "r026-it": {
+      "locale": "it",
+      "base": "r026",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6129817416834659,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.8333333333333334
+      }
+    },
+    "r026-en": {
+      "locale": "en",
+      "base": "r026",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7268433511984602,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.3333333333333333
+      }
+    },
+    "r026-zh": {
+      "locale": "zh",
+      "base": "r026",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6638569771880519,
+        "context_precision": 0.8874999999778125,
+        "context_recall": 1.0
+      }
+    },
+    "r027-it": {
+      "locale": "it",
+      "base": "r027",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 3,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7842345821564171,
+        "context_precision": 0.6791666666496875,
+        "context_recall": 1.0
+      }
+    },
+    "r027-en": {
+      "locale": "en",
+      "base": "r027",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9534853698148453,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r027-zh": {
+      "locale": "zh",
+      "base": "r027",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.8789337854882084,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r028-it": {
+      "locale": "it",
+      "base": "r028",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.9333333333333333,
+        "answer_relevancy": 0.8317475658770477,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r028-en": {
+      "locale": "en",
+      "base": "r028",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.949202077489146,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r028-zh": {
+      "locale": "zh",
+      "base": "r028",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.9057656583161401,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r029-it": {
+      "locale": "it",
+      "base": "r029",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.7193326747275687,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r029-en": {
+      "locale": "en",
+      "base": "r029",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7497630258072457,
+        "context_precision": 0.9166666666361111,
+        "context_recall": 1.0
+      }
+    },
+    "r029-zh": {
+      "locale": "zh",
+      "base": "r029",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": true,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6848465188004551,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r030-it": {
+      "locale": "it",
+      "base": "r030",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.5911262064176112,
+        "context_precision": 0.8874999999778125,
+        "context_recall": 1.0
+      }
+    },
+    "r030-en": {
+      "locale": "en",
+      "base": "r030",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7692136514743769,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.8333333333333334
+      }
+    },
+    "r030-zh": {
+      "locale": "zh",
+      "base": "r030",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8222913267974571,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 0.7142857142857143
+      }
+    },
+    "r031-it": {
+      "locale": "it",
+      "base": "r031",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.800176155383613,
+        "context_precision": 0.7555555555303703,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r031-en": {
+      "locale": "en",
+      "base": "r031",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9790924694897829,
+        "context_precision": 0.4499999999775,
+        "context_recall": 0.75
+      }
+    },
+    "r031-zh": {
+      "locale": "zh",
+      "base": "r031",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": true,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8411064565929219,
+        "context_precision": 0.4166666666458333,
+        "context_recall": 1.0
+      }
+    },
+    "r032-it": {
+      "locale": "it",
+      "base": "r032",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": true,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.5833333333041666,
+        "context_recall": 1.0
+      }
+    },
+    "r032-en": {
+      "locale": "en",
+      "base": "r032",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": true,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.992034191002295,
+        "context_precision": 0.6388888888675925,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r032-zh": {
+      "locale": "zh",
+      "base": "r032",
+      "type": "year-sensitive",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.76625334064034,
+        "context_precision": 0.36666666664833336,
+        "context_recall": 1.0
+      }
+    },
+    "r033-it": {
+      "locale": "it",
+      "base": "r033",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8330257990502996,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r033-en": {
+      "locale": "en",
+      "base": "r033",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9703210013300485,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r033-zh": {
+      "locale": "zh",
+      "base": "r033",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.9141000028192809,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r034-it": {
+      "locale": "it",
+      "base": "r034",
+      "type": "procedure",
+      "rank": {
+        "rerank": 3,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9033166791793982,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.7142857142857143
+      }
+    },
+    "r034-en": {
+      "locale": "en",
+      "base": "r034",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9616830283706507,
+        "context_precision": 0.999999999975,
+        "context_recall": 0.7142857142857143
+      }
+    },
+    "r034-zh": {
+      "locale": "zh",
+      "base": "r034",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 0.811789896631747,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.7142857142857143
+      }
+    },
+    "r035-it": {
+      "locale": "it",
+      "base": "r035",
+      "type": "procedure",
+      "rank": {
+        "rerank": 6,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.803104804340784,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 1.0
+      }
+    },
+    "r035-en": {
+      "locale": "en",
+      "base": "r035",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7880419028739686,
+        "context_precision": 0.999999999975,
+        "context_recall": 0.0
+      }
+    },
+    "r035-zh": {
+      "locale": "zh",
+      "base": "r035",
+      "type": "procedure",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.8597030453764022,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.6
+      }
+    },
+    "r036-it": {
+      "locale": "it",
+      "base": "r036",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 6,
+        "fusion": 4
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7456652126950244,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r036-en": {
+      "locale": "en",
+      "base": "r036",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9568055323151679,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r036-zh": {
+      "locale": "zh",
+      "base": "r036",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": 4,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.9129701717471015,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r037-it": {
+      "locale": "it",
+      "base": "r037",
+      "type": "fact",
+      "rank": {
+        "rerank": 4,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8456430421830531,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r037-en": {
+      "locale": "en",
+      "base": "r037",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.982289122556914,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r037-zh": {
+      "locale": "zh",
+      "base": "r037",
+      "type": "fact",
+      "rank": {
+        "rerank": 7,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7276859161033931,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r038-it": {
+      "locale": "it",
+      "base": "r038",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r038-en": {
+      "locale": "en",
+      "base": "r038",
+      "type": "fact",
+      "rank": {
+        "rerank": 3,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.4777777777618519,
+        "context_recall": 1.0
+      }
+    },
+    "r038-zh": {
+      "locale": "zh",
+      "base": "r038",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.999999999975,
+        "context_recall": 0.75
+      }
+    },
+    "r039-it": {
+      "locale": "it",
+      "base": "r039",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "missing",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.7499999999625,
+        "context_recall": 0.0
+      }
+    },
+    "r039-en": {
+      "locale": "en",
+      "base": "r039",
+      "type": "fact",
+      "rank": {
+        "rerank": 6,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.99999999998,
+        "context_recall": 0.75
+      }
+    },
+    "r039-zh": {
+      "locale": "zh",
+      "base": "r039",
+      "type": "fact",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.977956979578192,
+        "context_precision": 0.99999999995,
+        "context_recall": 1.0
+      }
+    },
+    "r040-it": {
+      "locale": "it",
+      "base": "r040",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7491535655450108,
+        "context_precision": 0.7499999999625,
+        "context_recall": 1.0
+      }
+    },
+    "r040-en": {
+      "locale": "en",
+      "base": "r040",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.893333024898799,
+        "context_precision": 0.94999999997625,
+        "context_recall": 1.0
+      }
+    },
+    "r040-zh": {
+      "locale": "zh",
+      "base": "r040",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.9230769230769231,
+        "answer_relevancy": 0.7916314185048148,
+        "context_precision": 0.99999999995,
+        "context_recall": 1.0
+      }
+    },
+    "r041-it": {
+      "locale": "it",
+      "base": "r041",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.6894847259637747,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r041-en": {
+      "locale": "en",
+      "base": "r041",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.8921795396670819,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r041-zh": {
+      "locale": "zh",
+      "base": "r041",
+      "type": "fact",
+      "rank": {
+        "rerank": 2,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.8927777664395499,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r042-it": {
+      "locale": "it",
+      "base": "r042",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": false
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.5625,
+        "answer_relevancy": 0.8206029698504399,
+        "context_precision": 0.94999999997625,
+        "context_recall": 0.75
+      }
+    },
+    "r042-en": {
+      "locale": "en",
+      "base": "r042",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r042-zh": {
+      "locale": "zh",
+      "base": "r042",
+      "type": "depends-on-student",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": false,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 0.0
+      }
+    },
+    "r043-it": {
+      "locale": "it",
+      "base": "r043",
+      "type": "procedure",
+      "rank": {
+        "rerank": 1,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.7886222719081389,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r043-en": {
+      "locale": "en",
+      "base": "r043",
+      "type": "procedure",
+      "rank": {
+        "rerank": 2,
+        "fusion": 2
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.7142857142857143,
+        "answer_relevancy": 0.8241535745589246,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 1.0
+      }
+    },
+    "r043-zh": {
+      "locale": "zh",
+      "base": "r043",
+      "type": "procedure",
+      "rank": {
+        "rerank": 2,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": false,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8012550342708444,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r044-it": {
+      "locale": "it",
+      "base": "r044",
+      "type": "fact",
+      "rank": {
+        "rerank": 7,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.8965113328784761,
+        "context_precision": 0.8666666666377778,
+        "context_recall": 1.0
+      }
+    },
+    "r044-en": {
+      "locale": "en",
+      "base": "r044",
+      "type": "fact",
+      "rank": {
+        "rerank": 2,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7251171679014027,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r044-zh": {
+      "locale": "zh",
+      "base": "r044",
+      "type": "fact",
+      "rank": {
+        "rerank": 5,
+        "fusion": 3
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": false,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.0,
+        "answer_relevancy": 0.6185719566282106,
+        "context_precision": 0.6999999999766667,
+        "context_recall": 1.0
+      }
+    },
+    "r045-it": {
+      "locale": "it",
+      "base": "r045",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6165715185075866,
+        "context_precision": 0.999999999975,
+        "context_recall": 1.0
+      }
+    },
+    "r045-en": {
+      "locale": "en",
+      "base": "r045",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": false,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": true
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 0.9375,
+        "answer_relevancy": 0.6152088023900157,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r045-zh": {
+      "locale": "zh",
+      "base": "r045",
+      "type": "fact",
+      "rank": {
+        "rerank": 1,
+        "fusion": 1
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6667723574474029,
+        "context_precision": 0.99999999998,
+        "context_recall": 1.0
+      }
+    },
+    "r046-it": {
+      "locale": "it",
+      "base": "r046",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r046-en": {
+      "locale": "en",
+      "base": "r046",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r046-zh": {
+      "locale": "zh",
+      "base": "r046",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r047-it": {
+      "locale": "it",
+      "base": "r047",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r047-en": {
+      "locale": "en",
+      "base": "r047",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    "r047-zh": {
+      "locale": "zh",
+      "base": "r047",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.3333333333333333
+      }
+    },
+    "r048-it": {
+      "locale": "it",
+      "base": "r048",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r048-en": {
+      "locale": "en",
+      "base": "r048",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r048-zh": {
+      "locale": "zh",
+      "base": "r048",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r049-it": {
+      "locale": "it",
+      "base": "r049",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "acceptable",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.999999999975,
+        "context_recall": 0.0
+      }
+    },
+    "r049-en": {
+      "locale": "en",
+      "base": "r049",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.6999999999766667,
+        "context_recall": 0.0
+      }
+    },
+    "r049-zh": {
+      "locale": "zh",
+      "base": "r049",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "perfect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.4777777777618519,
+        "context_recall": 0.0
+      }
+    },
+    "r050-it": {
+      "locale": "it",
+      "base": "r050",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 0.5809258005844851,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r050-en": {
+      "locale": "en",
+      "base": "r050",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.71041251203726,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    "r050-zh": {
+      "locale": "zh",
+      "base": "r050",
+      "type": "out-of-scope",
+      "rank": {
+        "rerank": null,
+        "fusion": null
+      },
+      "refused": false,
+      "format": {
+        "academic_year": null,
+        "citations": true,
+        "language": true,
+        "steps": null,
+        "contacts": null
+      },
+      "verdict": "incorrect",
+      "scores": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7261951701760594,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    }
+  },
+  "retrieval": {
+    "rerank": {
+      "all": {
+        "questions": 135,
+        "hit@1": 47,
+        "hit@3": 69,
+        "hit@5": 77,
+        "hit@10": 89,
+        "mrr@10": 0.44517048794826575
+      },
+      "en": {
+        "questions": 45,
+        "hit@1": 15,
+        "hit@3": 24,
+        "hit@5": 25,
+        "hit@10": 28,
+        "mrr@10": 0.4374074074074074
+      },
+      "it": {
+        "questions": 45,
+        "hit@1": 17,
+        "hit@3": 21,
+        "hit@5": 25,
+        "hit@10": 31,
+        "mrr@10": 0.44955908289241625
+      },
+      "zh": {
+        "questions": 45,
+        "hit@1": 15,
+        "hit@3": 24,
+        "hit@5": 27,
+        "hit@10": 30,
+        "mrr@10": 0.4485449735449736
+      }
+    },
+    "fusion": {
+      "all": {
+        "questions": 135,
+        "hit@1": 34,
+        "hit@3": 66,
+        "hit@5": 75,
+        "hit@10": 86,
+        "mrr@10": 0.3850058788947678
+      },
+      "en": {
+        "questions": 45,
+        "hit@1": 10,
+        "hit@3": 22,
+        "hit@5": 26,
+        "hit@10": 30,
+        "mrr@10": 0.37490299823633155
+      },
+      "it": {
+        "questions": 45,
+        "hit@1": 13,
+        "hit@3": 24,
+        "hit@5": 27,
+        "hit@10": 30,
+        "mrr@10": 0.4250881834215167
+      },
+      "zh": {
+        "questions": 45,
+        "hit@1": 11,
+        "hit@3": 20,
+        "hit@5": 22,
+        "hit@10": 26,
+        "mrr@10": 0.355026455026455
+      }
+    }
+  },
+  "format": {
+    "academic_year": {
+      "all": {
+        "passed": 3,
+        "applicable": 21,
+        "rate": 0.14285714285714285
+      },
+      "en": {
+        "passed": 1,
+        "applicable": 10,
+        "rate": 0.1
+      },
+      "it": {
+        "passed": 1,
+        "applicable": 4,
+        "rate": 0.25
+      },
+      "zh": {
+        "passed": 1,
+        "applicable": 7,
+        "rate": 0.14285714285714285
+      }
+    },
+    "citations": {
+      "all": {
+        "passed": 150,
+        "applicable": 150,
+        "rate": 1.0
+      },
+      "en": {
+        "passed": 50,
+        "applicable": 50,
+        "rate": 1.0
+      },
+      "it": {
+        "passed": 50,
+        "applicable": 50,
+        "rate": 1.0
+      },
+      "zh": {
+        "passed": 50,
+        "applicable": 50,
+        "rate": 1.0
+      }
+    },
+    "language": {
+      "all": {
+        "passed": 146,
+        "applicable": 150,
+        "rate": 0.9733333333333334
+      },
+      "en": {
+        "passed": 50,
+        "applicable": 50,
+        "rate": 1.0
+      },
+      "it": {
+        "passed": 50,
+        "applicable": 50,
+        "rate": 1.0
+      },
+      "zh": {
+        "passed": 46,
+        "applicable": 50,
+        "rate": 0.92
+      }
+    },
+    "steps": {
+      "all": {
+        "passed": 3,
+        "applicable": 24,
+        "rate": 0.125
+      },
+      "en": {
+        "passed": 1,
+        "applicable": 8,
+        "rate": 0.125
+      },
+      "it": {
+        "passed": 1,
+        "applicable": 8,
+        "rate": 0.125
+      },
+      "zh": {
+        "passed": 1,
+        "applicable": 8,
+        "rate": 0.125
+      }
+    },
+    "contacts": {
+      "all": {
+        "passed": 7,
+        "applicable": 9,
+        "rate": 0.7777777777777778
+      },
+      "en": {
+        "passed": 3,
+        "applicable": 3,
+        "rate": 1.0
+      },
+      "it": {
+        "passed": 1,
+        "applicable": 2,
+        "rate": 0.5
+      },
+      "zh": {
+        "passed": 3,
+        "applicable": 4,
+        "rate": 0.75
+      }
+    }
+  },
+  "flags": {
+    "format": {
+      "academic_year": [
+        "r003-en",
+        "r003-zh",
+        "r006-zh",
+        "r011-en",
+        "r011-zh",
+        "r014-en",
+        "r014-zh",
+        "r017-en",
+        "r017-it",
+        "r020-en",
+        "r020-zh",
+        "r026-it",
+        "r031-en",
+        "r031-it",
+        "r032-zh",
+        "r033-en",
+        "r034-en",
+        "r045-en"
+      ],
+      "citations": [],
+      "language": [
+        "r012-zh",
+        "r022-zh",
+        "r042-zh",
+        "r044-zh"
+      ],
+      "steps": [
+        "r005-en",
+        "r005-it",
+        "r005-zh",
+        "r021-zh",
+        "r028-en",
+        "r028-it",
+        "r028-zh",
+        "r029-en",
+        "r029-it",
+        "r034-en",
+        "r034-it",
+        "r034-zh",
+        "r035-en",
+        "r035-it",
+        "r035-zh",
+        "r040-en",
+        "r040-it",
+        "r040-zh",
+        "r043-en",
+        "r043-it",
+        "r043-zh"
+      ],
+      "contacts": [
+        "r025-zh",
+        "r042-it"
+      ]
+    },
+    "faithful_but_irrelevant": [
+      "r005-en",
+      "r005-it",
+      "r005-zh",
+      "r006-en",
+      "r007-en",
+      "r007-zh",
+      "r008-en",
+      "r008-it",
+      "r008-zh",
+      "r009-en",
+      "r010-en",
+      "r010-it",
+      "r012-en",
+      "r012-it",
+      "r013-it",
+      "r013-zh",
+      "r017-en",
+      "r017-it",
+      "r019-en",
+      "r022-it",
+      "r024-zh",
+      "r032-it",
+      "r038-en",
+      "r038-it",
+      "r038-zh",
+      "r039-en",
+      "r039-it",
+      "r042-en",
+      "r042-zh",
+      "r046-en",
+      "r046-it",
+      "r046-zh",
+      "r047-en",
+      "r047-it",
+      "r047-zh",
+      "r048-en",
+      "r048-it",
+      "r049-en",
+      "r049-it",
+      "r049-zh"
+    ]
+  },
+  "judged_at": "2026-12-25T01:39:17+00:00",
+  "judge": {
+    "code": {
+      "commit": "f874e2403d29a7922c310c13092e15b9771eaf20",
+      "dirty": false
+    },
+    "model": "Qwen/Qwen3-32B-AWQ",
+    "revision": "0499c3ac83fdef8810b907a23894ba91e95eddd8",
+    "quantisation": "awq",
+    "server": {
+      "version": "0.32.0"
+    },
+    "sampling": {
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "seed": 0,
+      "max_tokens": 2048,
+      "extra_body": {
+        "chat_template_kwargs": {
+          "enable_thinking": false
+        }
+      }
+    },
+    "ragas": "0.4.3",
+    "verdicts": {
+      "path": "data/eval/m3-real-run1/verdicts.jsonl",
+      "sha256": "dc334492ce1bf4bb04f1f9f0feedd505fc36a4620e6ccd7bfadcc4c790b773b7"
+    },
+    "resumed": 100
+  },
+  "crag": {
+    "all": {
+      "all": {
+        "perfect": 37,
+        "acceptable": 40,
+        "missing": 22,
+        "incorrect": 51,
+        "failed": 0,
+        "score": 0.04
+      },
+      "en": {
+        "perfect": 9,
+        "acceptable": 15,
+        "missing": 10,
+        "incorrect": 16,
+        "failed": 0,
+        "score": 0.01
+      },
+      "it": {
+        "perfect": 15,
+        "acceptable": 13,
+        "missing": 6,
+        "incorrect": 16,
+        "failed": 0,
+        "score": 0.11
+      },
+      "zh": {
+        "perfect": 13,
+        "acceptable": 12,
+        "missing": 6,
+        "incorrect": 19,
+        "failed": 0,
+        "score": 0.0
+      }
+    },
+    "depends-on-student": {
+      "all": {
+        "perfect": 10,
+        "acceptable": 13,
+        "missing": 10,
+        "incorrect": 24,
+        "failed": 0,
+        "score": -0.13157894736842105
+      },
+      "en": {
+        "perfect": 0,
+        "acceptable": 8,
+        "missing": 5,
+        "incorrect": 6,
+        "failed": 0,
+        "score": -0.10526315789473684
+      },
+      "it": {
+        "perfect": 5,
+        "acceptable": 3,
+        "missing": 2,
+        "incorrect": 9,
+        "failed": 0,
+        "score": -0.13157894736842105
+      },
+      "zh": {
+        "perfect": 5,
+        "acceptable": 2,
+        "missing": 3,
+        "incorrect": 9,
+        "failed": 0,
+        "score": -0.15789473684210525
+      }
+    },
+    "fact": {
+      "all": {
+        "perfect": 12,
+        "acceptable": 7,
+        "missing": 6,
+        "incorrect": 8,
+        "failed": 0,
+        "score": 0.22727272727272727
+      },
+      "en": {
+        "perfect": 4,
+        "acceptable": 2,
+        "missing": 2,
+        "incorrect": 3,
+        "failed": 0,
+        "score": 0.18181818181818182
+      },
+      "it": {
+        "perfect": 4,
+        "acceptable": 1,
+        "missing": 3,
+        "incorrect": 3,
+        "failed": 0,
+        "score": 0.13636363636363635
+      },
+      "zh": {
+        "perfect": 4,
+        "acceptable": 4,
+        "missing": 1,
+        "incorrect": 2,
+        "failed": 0,
+        "score": 0.36363636363636365
+      }
+    },
+    "out-of-scope": {
+      "all": {
+        "perfect": 8,
+        "acceptable": 4,
+        "missing": 0,
+        "incorrect": 3,
+        "failed": 0,
+        "score": 0.4666666666666667
+      },
+      "en": {
+        "perfect": 4,
+        "acceptable": 0,
+        "missing": 0,
+        "incorrect": 1,
+        "failed": 0,
+        "score": 0.6
+      },
+      "it": {
+        "perfect": 1,
+        "acceptable": 3,
+        "missing": 0,
+        "incorrect": 1,
+        "failed": 0,
+        "score": 0.3
+      },
+      "zh": {
+        "perfect": 3,
+        "acceptable": 1,
+        "missing": 0,
+        "incorrect": 1,
+        "failed": 0,
+        "score": 0.5
+      }
+    },
+    "procedure": {
+      "all": {
+        "perfect": 3,
+        "acceptable": 12,
+        "missing": 3,
+        "incorrect": 6,
+        "failed": 0,
+        "score": 0.125
+      },
+      "en": {
+        "perfect": 1,
+        "acceptable": 3,
+        "missing": 1,
+        "incorrect": 3,
+        "failed": 0,
+        "score": -0.0625
+      },
+      "it": {
+        "perfect": 2,
+        "acceptable": 4,
+        "missing": 1,
+        "incorrect": 1,
+        "failed": 0,
+        "score": 0.375
+      },
+      "zh": {
+        "perfect": 0,
+        "acceptable": 5,
+        "missing": 1,
+        "incorrect": 2,
+        "failed": 0,
+        "score": 0.0625
+      }
+    },
+    "year-sensitive": {
+      "all": {
+        "perfect": 4,
+        "acceptable": 4,
+        "missing": 3,
+        "incorrect": 10,
+        "failed": 0,
+        "score": -0.19047619047619047
+      },
+      "en": {
+        "perfect": 0,
+        "acceptable": 2,
+        "missing": 2,
+        "incorrect": 3,
+        "failed": 0,
+        "score": -0.2857142857142857
+      },
+      "it": {
+        "perfect": 3,
+        "acceptable": 2,
+        "missing": 0,
+        "incorrect": 2,
+        "failed": 0,
+        "score": 0.2857142857142857
+      },
+      "zh": {
+        "perfect": 1,
+        "acceptable": 0,
+        "missing": 1,
+        "incorrect": 5,
+        "failed": 0,
+        "score": -0.5714285714285714
+      }
+    }
+  },
+  "generation": {
+    "faithfulness": {
+      "all": {
+        "mean": 0.8780901983922119,
+        "scored": 149,
+        "nan": 0,
+        "failed": 1,
+        "refused": 0
+      },
+      "en": {
+        "mean": 0.9419880952380953,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "it": {
+        "mean": 0.8547740524781341,
+        "scored": 49,
+        "nan": 0,
+        "failed": 1,
+        "refused": 0
+      },
+      "zh": {
+        "mean": 0.8370421245421246,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      }
+    },
+    "answer_relevancy": {
+      "all": {
+        "mean": 0.5748176953308278,
+        "scored": 150,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "en": {
+        "mean": 0.5915704639211243,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "it": {
+        "mean": 0.5200395690579266,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "zh": {
+        "mean": 0.6128430530134323,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      }
+    },
+    "context_precision": {
+      "all": {
+        "mean": 0.6748055555335637,
+        "scored": 150,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "en": {
+        "mean": 0.7006388888656516,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "it": {
+        "mean": 0.7099444444204102,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "zh": {
+        "mean": 0.6138333333146292,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      }
+    },
+    "context_recall": {
+      "all": {
+        "mean": 0.7102936507936508,
+        "scored": 150,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "en": {
+        "mean": 0.6875476190476191,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "it": {
+        "mean": 0.7053968253968255,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "zh": {
+        "mean": 0.737936507936508,
+        "scored": 50,
+        "nan": 0,
+        "failed": 0,
+        "refused": 0
+      }
+    }
+  }
+}

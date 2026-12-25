@@ -2,6 +2,218 @@
 
 What was measured, on which data and with which command, and the problems met along the way. One entry per date, newest first; each entry's *Reproducibility* section says how its numbers were produced, and what of that was not kept. Decisions are owned by [decisions.md](decisions.md); the thesis chapter on experiments is written from this log (`#42`).
 
+## 2026-12-25 — The baseline on the real-questions set: the answer page is in the top 5 for 77 of 135 rows and a third of the answers are wrong, a second judge pass repeats every verdict, and the judge agrees with the labels on 19 of 30 with no lean to either side
+
+`#19`, `#21`. The campus part of the real-questions set, answered by the system and frozen on the index of the entry of 2026-12-16, then judged under [decisions.md](decisions.md), 2026-12-07, *Answers are scored on real students' questions in three languages with CRAG's four levels, and a change is adopted when the score rises and wrong answers do not*. It is the baseline that entry's point 3 compares every later change of the answer pipeline with. The numbers of sections 2 to 6 are the artefact `eval/m3-real-run1.json`.
+
+### 1. The setup
+
+| Item | Value |
+| --- | --- |
+| Set | `gold/real.jsonl`: 50 base questions on the campus, each in Italian, English and Chinese, 150 rows. By source 29 real, 6 from the official FAQ and 15 written; by type 19 depends-on-student, 11 fact, 8 procedure, 7 year-sensitive and 5 out-of-scope |
+| Machines | generation on harlock, two RTX 2080 Ti of 11 GB, the system's server on one card and retrieval on the other; the judge on ultron, GPU 0, Titan RTX 24 GB |
+| Code | generation: `5df6253` on main; the judge: `f874e24` on main, the prompt of PR #272; both clean in the artefact |
+| Index | the snapshot `data/snapshots/20261216-165050/` restored on harlock's Qdrant server: `slides` 2669 points, `unifi_web` 72,054, none differing |
+| Retrieval | `Qwen/Qwen3-Embedding-0.6B` and `Qwen/Qwen3-Reranker-0.6B`; each question searched in its gold target collection; the top 10 for the retrieval metrics, the product's top 5 and cut-off 0.5 for the answer; an out-of-scope row has no answer page and is not searched |
+| System | `Qwen/Qwen3-4B-Instruct-2507` at `cdbee75f17c01a7cc42f958dc650907174af0554`, fp16, vLLM 0.32.0 with `--max-model-len 16384 --gpu-memory-utilization 0.96 --enforce-eager --seed 0 --generation-config vllm --max-num-seqs 1 --no-enable-prefix-caching`; temperature 0, seed 0 |
+| Judge | `Qwen/Qwen3-32B-AWQ` at `0499c3ac83fdef8810b907a23894ba91e95eddd8`, AWQ, the same vLLM with `--max-model-len 8192 --gpu-memory-utilization 0.95 --enforce-eager --seed 0 --generation-config vllm --max-num-seqs 1 --no-enable-prefix-caching`; non-thinking, temperature 0, top-p 1, seed 0, `max_tokens` 2048; ragas 0.4.3, answer relevancy's encoder on the CPU |
+| Run | `m3-real-run1` |
+
+### 2. Retrieval
+
+| Arm | Rows | hit@1 | hit@3 | hit@5 | hit@10 | MRR@10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| rerank | all, 135 | 47 | 69 | **77** | 89 | 0.445 |
+| rerank | en, 45 | 15 | 24 | 25 | 28 | 0.437 |
+| rerank | it, 45 | 17 | 21 | 25 | 31 | 0.450 |
+| rerank | zh, 45 | 15 | 24 | 27 | 30 | 0.449 |
+| no rerank | all, 135 | 34 | 66 | 75 | 86 | 0.385 |
+| no rerank | en, 45 | 10 | 22 | 26 | 30 | 0.375 |
+| no rerank | it, 45 | 13 | 24 | 27 | 30 | 0.425 |
+| no rerank | zh, 45 | 11 | 20 | 22 | 26 | 0.355 |
+
+Out of the 135 rows a page answers. A hit is a passage of one of the row's `urls`. The answer page of a question students ask reaches the top 5 for 57% of the rows, on an index of 72,054 web points; the questions drafted from the pages reached 28 of 32 on one of 29,114 (entry of 2026-11-02, section 3). With the reranker the three languages are within three rows of each other at every depth: an English or a Chinese question finds the page, most often an Italian one, as often as the Italian question does. Without it Chinese falls to 22 at hit@5 and to an MRR of 0.355.
+
+### 3. The verdicts
+
+Each cell is perfect · acceptable · missing · incorrect, then the score: perfect 1, acceptable 0.5, missing 0, incorrect −1, averaged.
+
+| Type | Base questions | it | en | zh | All rows |
+| --- | --- | --- | --- | --- | --- |
+| all | 50 | 15 · 13 · 6 · 16, +0.11 | 9 · 15 · 10 · 16, +0.01 | 13 · 12 · 6 · 19, 0.00 | 37 · 40 · 22 · 51, **+0.04** |
+| depends-on-student | 19 | 5 · 3 · 2 · 9, −0.13 | 0 · 8 · 5 · 6, −0.11 | 5 · 2 · 3 · 9, −0.16 | 10 · 13 · 10 · 24, −0.13 |
+| fact | 11 | 4 · 1 · 3 · 3, +0.14 | 4 · 2 · 2 · 3, +0.18 | 4 · 4 · 1 · 2, +0.36 | 12 · 7 · 6 · 8, +0.23 |
+| procedure | 8 | 2 · 4 · 1 · 1, +0.38 | 1 · 3 · 1 · 3, −0.06 | 0 · 5 · 1 · 2, +0.06 | 3 · 12 · 3 · 6, +0.12 |
+| year-sensitive | 7 | 3 · 2 · 0 · 2, +0.29 | 0 · 2 · 2 · 3, −0.29 | 1 · 0 · 1 · 5, −0.57 | 4 · 4 · 3 · 10, −0.19 |
+| out-of-scope | 5 | 1 · 3 · 0 · 1, +0.30 | 4 · 0 · 0 · 1, +0.60 | 3 · 1 · 0 · 1, +0.50 | 8 · 4 · 0 · 3, +0.47 |
+
+No verdict failed, and no question took the refusal path: each had passages above the cut-off. The 22 *missing* are all on questions a page answers: answers the judge read as declining. A type holds between 5 and 19 questions, so its row describes those questions and proves nothing about the type.
+
+The same verdicts by what retrieval gave the answer:
+
+| Answer page | Rows | perfect | acceptable | missing | incorrect | Score |
+| --- | --- | --- | --- | --- | --- | --- |
+| in the top 5 | 77 | 23 | 26 | 9 | 19 | +0.22 |
+| not in the top 5 | 58 | 6 | 10 | 13 | 29 | −0.31 |
+| none, out-of-scope | 15 | 8 | 4 | 0 | 3 | +0.47 |
+
+Half of the answers written without the answer page among their excerpts are wrong, 29 of 58, against a quarter of those written with it, 19 of 77: without the page the system answers from what it was given more often than it declines, 29 against 13.
+
+### 4. Across languages
+
+The three rows of a base question share one reference answer, so each question is its own control: the gap is the mean, over the base questions, of the score in the other language less the score in Italian, with the percentile bootstrap's 95% interval over the base questions (10,000 resamples, seed 20261207). *Better*, *same* and *worse* count the base questions by the sign of that difference.
+
+| Italian against English | Base questions | it | en | Gap | 95% interval | Better | Same | Worse |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all | 50 | 0.11 | 0.01 | **−0.10** | −0.35 to +0.15 | 14 | 18 | 18 |
+| depends-on-student | 19 | −0.13 | −0.11 | +0.03 | −0.34 to +0.42 | 5 | 6 | 8 |
+| fact | 11 | 0.14 | 0.18 | +0.05 | −0.50 to +0.50 | 3 | 6 | 2 |
+| procedure | 8 | 0.38 | −0.06 | −0.44 | −1.06 to +0.06 | 1 | 4 | 3 |
+| year-sensitive | 7 | 0.29 | −0.29 | −0.57 | −1.36 to +0.21 | 2 | 0 | 5 |
+| out-of-scope | 5 | 0.30 | 0.60 | +0.30 | +0.10 to +0.50 | 3 | 2 | 0 |
+| a page in English answers | 32 | 0.22 | 0.09 | −0.12 | −0.45 to +0.20 | 9 | 9 | 14 |
+| no page in English | 13 | −0.23 | −0.42 | −0.19 | −0.69 to +0.31 | 2 | 7 | 4 |
+
+| Italian against Chinese | Base questions | it | zh | Gap | 95% interval | Better | Same | Worse |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all | 50 | 0.11 | 0.00 | **−0.11** | −0.39 to +0.17 | 12 | 23 | 15 |
+| depends-on-student | 19 | −0.13 | −0.16 | −0.03 | −0.50 to +0.45 | 5 | 9 | 5 |
+| fact | 11 | 0.14 | 0.36 | +0.23 | −0.23 to +0.77 | 3 | 5 | 3 |
+| procedure | 8 | 0.38 | 0.06 | −0.31 | −0.81 to 0.00 | 0 | 6 | 2 |
+| year-sensitive | 7 | 0.29 | −0.57 | −0.86 | −1.64 to 0.00 | 1 | 2 | 4 |
+| out-of-scope | 5 | 0.30 | 0.50 | +0.20 | −0.20 to +0.50 | 3 | 1 | 1 |
+
+Over the 50 questions English loses 0.10 to Italian and Chinese 0.11, and both intervals hold zero: 150 answers do not separate the languages. The largest gaps are on the year-sensitive and the procedure questions, 7 and 8 of them. The one interval that leaves zero is English on the 5 out-of-scope questions, where the judge gives four English answers *perfect* and one Italian answer; section 7's two out-of-scope disagreements sit on that boundary, so this gap is the judge's as much as the system's.
+
+Only without a page in English is an English question's search cross-lingual, and every Chinese one is: no page is in Chinese. A page counts as English by its text on the crawl, not by its address: under `www.unifi.it/en/` the `node/N` pages and the answer of the forms-and-certificates page are in Italian, and the engineering site's four English answer pages carry no `/en/`. That gives 32 answerable questions with a page in English and 13 without; by `/en/` in the address they would be 30 and 15, with 14 questions on the other side. The `node/N` pages declare English in their HTML, so their Italian chunks carry `locale` `en` in the index.
+
+### 5. The format checks
+
+| Check | Answers it applies to | all | en | it | zh |
+| --- | --- | --- | --- | --- | --- |
+| A date answer names its academic year | those holding a date | 3/21 | 1/10 | 1/4 | 1/7 |
+| Every `[n]` resolves, no `[None]` | all | 150/150 | 50/50 | 50/50 | 50/50 |
+| The answer is in the question's language | all | 146/150 | 50/50 | 50/50 | 46/50 |
+| A `procedure` answer has numbered steps | the `procedure` rows | 3/24 | 1/8 | 1/8 | 1/8 |
+| Every phone number and email address is in a cited excerpt | those holding one | 7/9 | 3/3 | 1/2 | 3/4 |
+
+The first and the fourth are where `#233` and `#261` start from. The four answers in another language are Chinese rows: `r012-zh` is answered in English; `r022-zh` and `r042-zh` are Chinese sentences around long lists of Italian and English names, 76 and 129 Han characters in 467 and 711; `r044-zh` holds six Han characters around an address copied as the page serves it, `[email protected]` linked to `/cdn-cgi/l/email-protection#…`, the form in which Cloudflare hides an address from a reader without JavaScript. 1456 of the crawl's 2064 HTML files hold at least one link of that form; what the parse keeps of them was read on this answer alone.
+
+### 6. RAGAS
+
+| Metric | all (150) | en | it | zh |
+| --- | --- | --- | --- | --- |
+| Faithfulness | 0.878, 1 failed | 0.942 | 0.855 | 0.837 |
+| Answer relevancy | 0.575 | 0.592 | 0.520 | 0.613 |
+| Context precision | 0.675 | 0.701 | 0.710 | 0.614 |
+| Context recall | 0.710 | 0.688 | 0.705 | 0.738 |
+
+No metric returned NaN. One judgement failed: faithfulness on `r007-it`, whose list of statements outran `max_tokens` 2048 (`IncompleteOutputException`), as `q035`'s did in the entry of 2026-11-02; it is left out of the mean of 149.
+
+| Verdict | Answers | Faithfulness | Answer relevancy | Relevancy 0 |
+| --- | --- | --- | --- | --- |
+| perfect | 37 | 0.917 | 0.579 | 10 |
+| acceptable | 40 | 0.896 | 0.705 | 5 |
+| missing | 22 | 0.927 | 0.043 | 21 |
+| incorrect | 51 | 0.814 | 0.699 | 6 |
+
+A wrong answer is a tenth less faithful than a right one, 0.814 against 0.917: an answer can follow its excerpts and be wrong for the question, on another year's page or another procedure's. Answer relevancy scores a noncommittal answer 0, whether declining was the failure, 21 of the 22 *missing*, or the right answer: 8 of the 10 *perfect* answers it scores 0 are out-of-scope. An incorrect answer scores as high as an acceptable one. The flag *faithful but irrelevant* holds 40 answers: 21 missing, 9 perfect, 5 acceptable and 5 incorrect. Neither metric would have stood in for the verdict.
+
+### 7. The judge against the labels
+
+`#21`. The sample is 30 answers of this run on 30 different base questions, 10 in each language, drawn by the rule of [gold/README.md](../gold/README.md), section "judge-answers.jsonl", and labelled by two blind Claude passes and a third reading before a verdict on any of them was read. The two passes agreed on 28 of the 30, Krippendorff's α 0.924 (ordinal). The labels are `gold/judge-answers.jsonl`, frozen by the file's only commit, *feat(gold): the 30 answers #21 measures the judge on are labelled*, which precedes the measurement's code. The judge's prompt is PR #272's, fixed before the labels and not revised after the measurement. The baseline has one scenario, so the sample's only stratum is the locale.
+
+| Label, by the judge's verdict | perfect | acceptable | missing | incorrect | All |
+| --- | --- | --- | --- | --- | --- |
+| perfect | 3 | 3 | 0 | 0 | 6 |
+| acceptable | 4 | 6 | 0 | 3 | 13 |
+| missing | 0 | 0 | 6 | 0 | 6 |
+| incorrect | 0 | 0 | 1 | 4 | 5 |
+| All | 7 | 9 | 7 | 7 | 30 |
+
+| Measure | Value |
+| --- | --- |
+| Raw agreement, four levels | **19/30**: it 5/10, en 6/10, zh 8/10 |
+| Raw agreement, perfect and acceptable as one | 26/30 |
+| Krippendorff's α, ordinal, four levels | 0.704 |
+| Krippendorff's α, ordinal, perfect and acceptable as one | 0.710 |
+| The judge more generous than the label | 5 |
+| The judge more severe | 6 |
+| Verdicts failed | 0 |
+
+Merging perfect and acceptable gives the three levels of CRAG's automatic evaluation. An α of 0.704 is in the band from which Krippendorff allows tentative conclusions only, 0.667 to 0.800 (outside the repository: *Content Analysis*, 2nd edition, 2004, chapter 11). The two directions balance by count. By score the judge reads the 30 answers lower than the labels, 0.15 against 0.25, since three of its six severe verdicts take an *acceptable* answer to *incorrect*. A judge that favoured its own family's answers would err on the generous side; on these 30 it does not.
+
+The eleven disagreements. Seven are between perfect and acceptable; four cross a boundary the score feels more.
+
+More generous than the label:
+
+- `r003-it` (year-sensitive), acceptable against the judge's perfect: the answer leaves out the April session of 2026/2027 and the exam board; the judge reads the reference's key points as met.
+- `r034-it` (procedure), acceptable against perfect: the answer calls the grade conversion tables credit-based and omits the conversion from a transcript of records; the judge finds nothing wrong.
+- `r048-zh` and `r049-zh` (out-of-scope), acceptable against perfect: each answer says its sources do not hold what is asked and does not say where to ask. The prompt gives *perfect* to such an answer only when it says where to ask, and neither of the judge's reasons weighs that.
+- `r012-it` (fact), incorrect against missing: the answer reads the timetable asked for as one course's 54 lecture hours, says nothing of where the timetables are, and says of the other course that nothing is available; the judge read it as declining.
+
+More severe than the label:
+
+- `r004-it` (depends-on-student), acceptable against incorrect: the answer points to the right place, the student guide, through the guides of earlier years, and the judge applies its rule for another academic year. The two passes split on this answer; the third reading held that the place holds for 2026/2027 as well.
+- `r026-it` (fact), acceptable against incorrect: a right yes, with the Open Days placed in November and December where the reference has 4 to 6 February 2027. The label weighs the yes and the judge the dates: a boundary case, and the one where the label is the more lenient reading.
+- `r029-en` (procedure), acceptable against incorrect: the answer gives the effect of an outgoing transfer rightly and mixes in steps of the incoming one, a minor error to the label and invented detail to the judge.
+- `r030-en`, `r036-en` and `r025-en` (depends-on-student), perfect against acceptable: the judge's reasons name omissions they call minor themselves, the initial-knowledge test and the nulla osta for the first and the split between long and short mobility for the second, and none for the third.
+
+### 8. The judge, repeated
+
+The RAGAS launches grade the four levels again beside the four metrics: `rag.eval judge --ragas` keeps a checkpoint of its own and judges every answer anew. That second pass ran on 2026-12-24 and 25, six days after the first, after a reboot of ultron and over three starts of the server, and its `verdicts.jsonl` is the first pass's byte for byte, 150 verdicts and their reasons (sha256 `dc334492…`). No verdict changed, so no gap of section 4 is the judge's noise between runs.
+
+Under another prompt the judge moves. Before the baseline was judged, each revision of the prompt was tried on the 32 frozen answers of `m3-campus-run1`:
+
+| Pass | Prompt | perfect | acceptable | missing | incorrect | Changed from the pass before |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | PR #269's | 11 | 12 | 0 | 9 | |
+| 2 | PR #270: the answer read without its `[n]` marks, and a rule for a refusal | 14 | 11 | 0 | 7 | 5 |
+| 3 | PR #271: two examples of that rule | 14 | 11 | 0 | 7 | 10 |
+| 4 | PR #272: a call of its own decides a refusal, the rule and its examples leave the grading prompt | 11 | 12 | 2 | 7 | 9, and 5 from pass 2 |
+
+Two examples about a refusal moved ten verdicts and left the refusal they were written for, `c012`'s, *incorrect*; the counts of pass 3 equal pass 2's with five answers up and five down. A verdict therefore compares between two runs only under one judge commit, which the artefact records as `judge.code.commit`.
+
+### 9. The frozen gates
+
+| Set | Snapshot | rerank, hit@5 | no rerank, hit@5 |
+| --- | --- | --- | --- |
+| control | `20261119-133451` | 5/5 | 5/5 |
+| smoke | `20261119-133451` | 38/40, missing `q018` and `q028` | 37/40, missing `q015`, `q035` and `q036` |
+| fisica2 | `20261119-133451` | 5/30: `f013`, `f015`, `f023`, `f028` and `f030` | 4/30, the same but `f013` |
+| campus | `20261101-200800` | 28/32, missing `c003`, `c011`, `c012` and `c034` | 23/32 |
+
+Run on harlock with the baseline's code after the generation, each set on its recorded snapshot. The eight reports repeat the recorded values question by question: the entry of 2026-12-03, sections 2 and 3, and that of 2026-11-02, section 3, whose 23/32 is ultron's value.
+
+### 10. Time
+
+| Step | Time |
+| --- | --- |
+| harlock: the 4B server ready | 699 s |
+| harlock: `generate`, 150 rows | 1894 s, 12.6 s a row |
+| harlock: the eight gate reports, with two restores | 435 s |
+| harlock: the whole script | 55 min |
+| ultron: the 32B server ready | 86 s on 2026-12-18; 506 s on 2026-12-24, the first start after the reboot |
+| ultron: the first pass, the four levels alone | 2251 s, 15 s an answer |
+| ultron: the second pass, with RAGAS | 603 min in three launches of 50 answers, the last of 168 min; between 2.3 and 6.1 min an answer |
+
+The 32B server held 22,787 MiB of GPU 0. The second pass was cut in three so that the card is free between the launches; one command chained them, each resuming at the answer the one before stopped on (`judge.resumed` 100 in the artefact).
+
+### Reproducibility
+
+```bash
+uv run python -m rag.eval generate gold/real.jsonl --run-id m3-real-run1 --index-snapshot data/snapshots/20261216-165050 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --quantisation fp16
+uv run python -m rag.eval label-sheet --run-id m3-real-run1
+uv run python -m rag.eval judge --run-id m3-real-run1 --revision 0499c3ac83fdef8810b907a23894ba91e95eddd8 --quantisation awq
+uv run python -m rag.eval judge --run-id m3-real-run1 --revision 0499c3ac83fdef8810b907a23894ba91e95eddd8 --quantisation awq --ragas --max-answers 50   # three times
+uv run python -m rag.eval measure-judge gold/judge-answers.jsonl     # section 7
+uv run python -m rag.eval report --run-id m3-real-run1                # section 4
+uv run python -m rag.gold gold/smoke.jsonl                            # section 9, on the set's snapshot restored
+uv run python -m rag.gold gold/smoke.jsonl --no-rerank
+```
+
+and the last two for `gold/control.jsonl`, `gold/fisica2.jsonl` and `gold/campus.jsonl`, with `.env` pointing `LLM_*` at the 4B server and `JUDGE_*` at the 32B one ([development.md](development.md), section "Working on the MICC servers"). On harlock one script started under `nohup` restored each snapshot into a Qdrant storage of its own, took cards no process was on, and started and stopped the server; on ultron another ran one segment a launch, the trial of section 8, the first pass or 50 answers of the second. The scripts, their logs and the gate reports were kept outside the repository. `measure-judge` and `report` are the commit titled *feat(eval): measure the judge against the labels, and the gap between languages*, and they ran on the laptop on the artefact of the second pass, which is `eval/m3-real-run1.json`; the first pass's artefact differs from it by what RAGAS adds, the scores, their summary and their flag, and by `judged_at`, `judge.ragas` and `judge.resumed`. The frozen answers are `data/eval/m3-real-run1/answers.jsonl`, the verdicts with their reasons `verdicts.jsonl` beside them, and the two passes' labels `labels-a.tsv` and `labels-b.tsv` there too, outside git, on the laptop. harlock's clock ran about 24 minutes behind, and the artefact's `generated_at` carries it. Section 3's table by retrieval, section 6's by verdict, the per-language agreement and the scores of section 7, the changes between the trial passes of section 8, and the count of files with a hidden address in section 5 were computed from the artefact, the trial logs and the crawl by commands that were not kept.
+
 ## 2026-12-16 — The crawl of 2026-12-15 indexed on targaryen: 72,054 points in 7 hours, once four images stored as pages were taken out and ten refused files indexed
 
 `#19`. The run `crawl-20261215-221634` of the entry of 2026-12-15, parsed, chunked and indexed into a new `unifi_web` beside the course material of snapshot `20261119-133451` (`slides` only), then saved as one snapshot of both collections: the index the baseline of the real-questions set runs on.
