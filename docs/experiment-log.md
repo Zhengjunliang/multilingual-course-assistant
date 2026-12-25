@@ -195,7 +195,7 @@ Run on harlock with the baseline's code after the generation, each set on its re
 | harlock: the whole script | 55 min |
 | ultron: the 32B server ready | 86 s on 2026-12-18; 506 s on 2026-12-24, the first start after the reboot |
 | ultron: the first pass, the four levels alone | 2251 s, 15 s an answer |
-| ultron: the second pass, with RAGAS | 603 min in three launches of 50 answers, the last of 168 min; between 2.3 and 6.1 min an answer |
+| ultron: the second pass, with RAGAS | 603 min in three launches of 50 answers, the last of 168 min; 3.9 min an answer on average, from 1.3 to 9.0, the longest being `r007-it`, the one whose faithfulness failed |
 
 The 32B server held 22,787 MiB of GPU 0. The second pass was cut in three so that the card is free between the launches; one command chained them, each resuming at the answer the one before stopped on (`judge.resumed` 100 in the artefact).
 
