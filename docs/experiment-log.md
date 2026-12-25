@@ -32,7 +32,7 @@ What was measured, on which data and with which command, and the problems met al
 | no rerank | it, 45 | 13 | 24 | 27 | 30 | 0.425 |
 | no rerank | zh, 45 | 11 | 20 | 22 | 26 | 0.355 |
 
-Out of the 135 rows a page answers. A hit is a passage of one of the row's `urls`. The answer page of a question students ask reaches the top 5 for 57% of the rows, on an index of 72,054 web points; the questions drafted from the pages reached 28 of 32 on one of 29,114 (entry of 2026-11-02, section 3). With the reranker the three languages are within three rows of each other at every depth: an English or a Chinese question finds the page, most often an Italian one, as often as the Italian question does. Without it Chinese falls to 22 at hit@5 and to an MRR of 0.355.
+Out of the 135 rows a page answers. A hit is a passage of one of the row's `urls`. The answer page of a question students ask reaches the top 5 for 57% of the rows, on an index of 72,054 web points; the questions drafted from the pages reached 28 of 32 on one of 29,114 (entry of 2026-11-02, section 3). With the reranker the three languages are within three rows of each other at every depth: an English or a Chinese question finds an answer page as often as the Italian question does. Without the reranker Chinese falls to 22 at hit@5 and to an MRR of 0.355. The page found is not always an Italian one: by the text of the hit passage among the answer's excerpts, the hit is in English for 14 of the 25 English rows, 10 of the 27 Chinese and 4 of 23 Italian, two more Italian hits being in the top 5 and under the cut-off. More than half of the English hits are retrieval within one language.
 
 ### 3. The verdicts
 
@@ -47,17 +47,17 @@ Each cell is perfect · acceptable · missing · incorrect, then the score: perf
 | year-sensitive | 7 | 3 · 2 · 0 · 2, +0.29 | 0 · 2 · 2 · 3, −0.29 | 1 · 0 · 1 · 5, −0.57 | 4 · 4 · 3 · 10, −0.19 |
 | out-of-scope | 5 | 1 · 3 · 0 · 1, +0.30 | 4 · 0 · 0 · 1, +0.60 | 3 · 1 · 0 · 1, +0.50 | 8 · 4 · 0 · 3, +0.47 |
 
-No verdict failed, and no question took the refusal path: each had passages above the cut-off. The 22 *missing* are all on questions a page answers: answers the judge read as declining. A type holds between 5 and 19 questions, so its row describes those questions and proves nothing about the type.
+No verdict failed. No question took the refusal path, which only an empty result opens: the search keeps its best passage whatever its score, and 8 answers were written from that one passage. The 22 *missing* are all on questions a page answers: answers the judge read as declining. A type holds between 5 and 19 questions, so its row describes those questions and proves nothing about the type.
 
-The same verdicts by what retrieval gave the answer:
+The same verdicts by whether the answer page is among the answer's excerpts, the top 5 above the cut-off:
 
 | Answer page | Rows | perfect | acceptable | missing | incorrect | Score |
 | --- | --- | --- | --- | --- | --- | --- |
-| in the top 5 | 77 | 23 | 26 | 9 | 19 | +0.22 |
-| not in the top 5 | 58 | 6 | 10 | 13 | 29 | −0.31 |
+| among the excerpts | 75 | 21 | 26 | 9 | 19 | +0.20 |
+| not among them | 60 | 8 | 10 | 13 | 29 | −0.27 |
 | none, out-of-scope | 15 | 8 | 4 | 0 | 3 | +0.47 |
 
-Half of the answers written without the answer page among their excerpts are wrong, 29 of 58, against a quarter of those written with it, 19 of 77: without the page the system answers from what it was given more often than it declines, 29 against 13.
+Two rows have the page in the top 5 and under the cut-off, `r010-it` and `r016-it`, both *perfect*. Half of the answers written without the answer page among their excerpts are wrong, 29 of 60, against a quarter of those written with it, 19 of 75: without the page the system answers from what it was given more often than it declines, 29 against 13.
 
 ### 4. Across languages
 
@@ -212,7 +212,7 @@ uv run python -m rag.gold gold/smoke.jsonl                            # section 
 uv run python -m rag.gold gold/smoke.jsonl --no-rerank
 ```
 
-and the last two for `gold/control.jsonl`, `gold/fisica2.jsonl` and `gold/campus.jsonl`, with `.env` pointing `LLM_*` at the 4B server and `JUDGE_*` at the 32B one ([development.md](development.md), section "Working on the MICC servers"). On harlock one script started under `nohup` restored each snapshot into a Qdrant storage of its own, took cards no process was on, and started and stopped the server; on ultron another ran one segment a launch, the trial of section 8, the first pass or 50 answers of the second. The scripts, their logs and the gate reports were kept outside the repository. `measure-judge` and `report` are the commit titled *feat(eval): measure the judge against the labels, and the gap between languages*, and they ran on the laptop on the artefact of the second pass, which is `eval/m3-real-run1.json`; the first pass's artefact differs from it by what RAGAS adds, the scores, their summary and their flag, and by `judged_at`, `judge.ragas` and `judge.resumed`. The frozen answers are `data/eval/m3-real-run1/answers.jsonl`, the verdicts with their reasons `verdicts.jsonl` beside them, and the two passes' labels `labels-a.tsv` and `labels-b.tsv` there too, outside git, on the laptop. harlock's clock ran about 24 minutes behind, and the artefact's `generated_at` carries it. Section 3's table by retrieval, section 6's by verdict, the per-language agreement and the scores of section 7, the changes between the trial passes of section 8, and the count of files with a hidden address in section 5 were computed from the artefact, the trial logs and the crawl by commands that were not kept.
+and the last two for `gold/control.jsonl`, `gold/fisica2.jsonl` and `gold/campus.jsonl`, with `.env` pointing `LLM_*` at the 4B server and `JUDGE_*` at the 32B one ([development.md](development.md), section "Working on the MICC servers"). On harlock one script started under `nohup` restored each snapshot into a Qdrant storage of its own, took cards no process was on, and started and stopped the server; on ultron another ran one segment a launch, the trial of section 8, the first pass or 50 answers of the second. The scripts, their logs and the gate reports were kept outside the repository. `measure-judge` and `report` are the commit titled *feat(eval): measure the judge against the labels, and the gap between languages*, and they ran on the laptop on the artefact of the second pass, which is `eval/m3-real-run1.json`; the first pass's artefact differs from it by what RAGAS adds, the scores, their summary and their flag, and by `judged_at`, `judge.ragas` and `judge.resumed`. The frozen answers are `data/eval/m3-real-run1/answers.jsonl`, the verdicts with their reasons `verdicts.jsonl` beside them, and the two passes' labels `labels-a.tsv` and `labels-b.tsv` there too, outside git, on the laptop. harlock's clock ran about 24 minutes behind, and the artefact's `generated_at` carries it. Section 2's languages of the hit passages, by a count of Italian and English function words in each, section 3's table by excerpts, section 6's by verdict, the per-language agreement and the scores of section 7, the changes between the trial passes of section 8, and the count of files with a hidden address in section 5 were computed from the artefact, the trial logs and the crawl by commands that were not kept.
 
 ## 2026-12-16 — The crawl of 2026-12-15 indexed on targaryen: 72,054 points in 7 hours, once four images stored as pages were taken out and ten refused files indexed
 
