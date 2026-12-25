@@ -179,6 +179,8 @@ def test_the_judge_is_measured_against_labels_frozen_before_it(
     assert lines[32].split() == ["acceptable", "1", "26", "1", "1", "29"]
     assert lines[35].split() == ["all", "1", "26", "1", "1", "29"]
     assert "the judge is more generous: 1, more severe: 2" in lines
+    assert "alpha, ordinal, four levels: 0.011" in lines
+    assert "alpha, ordinal, three levels: -0.018" in lines
     assert f"failed: {ungraded}" in lines
     assert "labels: labels.jsonl, commit abc1234" in lines
     assert lines[-2:] == ["agreement, perfect and acceptable as one: 27/29", "agreement: 26/29"]
@@ -188,7 +190,10 @@ def test_the_judge_is_measured_against_labels_frozen_before_it(
     replies["status"] = " M labels.jsonl"
     with pytest.raises(SystemExit, match="not committed as it stands"):
         measure({})
-    replies["status"] = ""
+    replies |= {"status": "", "log": ""}
+    with pytest.raises(SystemExit, match="not committed as it stands"):
+        measure({})
+    replies["log"] = "abc1234"
     artefact.write_text(json.dumps({"questions": questions}), encoding="utf-8")
     labels.write_text(
         "".join(

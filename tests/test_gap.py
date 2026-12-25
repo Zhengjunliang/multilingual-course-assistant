@@ -81,6 +81,8 @@ def test_the_interval_holds_the_middle_95_percent_of_the_resampled_means() -> No
     low, high = interval([0.0] * 99 + [1.0])
     assert low == 0.0
     assert 0.02 <= high <= 0.04
+    # Ten in a hundred: the ends a 90% or a 99% interval would not share.
+    assert interval([0.0] * 90 + [1.0] * 10) == (0.04, 0.16)
 
 
 @pytest.mark.parametrize(
