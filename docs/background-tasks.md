@@ -161,7 +161,7 @@ Beat is one process that queues each scheduled task when it falls due; it runs n
 | Bounding a document's parse time and pages | the upload for its pages, the ingest task for its parse time | ✅ `apps/materials/services.py`, `apps/materials/ingest.py` |
 | Showing a superuser the questions and uploads going through the workers | one Redis stream the site and the workers write, relayed by the web process | ✅ `apps/system/activity.py` |
 | Snapshotting the Qdrant index | beat, then a worker on `default` | 🔜 M5 #122 |
-| The deepening agent on the web (`rag/agent.py`) | a worker, over the answer streams | 🔜 M7, no issue |
+| The deepening agent on the web (`rag/agent.py`) | a worker, over the answer streams | 🔜 M5 `#254` |
 | The load test | the whole stack on MICC | 🔜 M6 #41 |
 
 ## Why Celery

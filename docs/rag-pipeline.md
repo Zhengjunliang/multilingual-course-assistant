@@ -32,7 +32,7 @@ flowchart LR
 Three principles:
 
 - **Ingest errors become permanent.** A parse that reads two columns as one or garbles `perché` cannot be rescued by any LLM later — the index itself is wrong. Parsing quality is checked first; the order cannot be reversed.
-- **The query side is small, explicit control flow**: a router, retrieval and generation; for the campus source the command-line agent adds a deepening loop of at most three fetches (`route()` and `deepen()` in `rag/agent.py`; the state machine is [unifi-web-source.md](unifi-web-source.md)). The web API does not run the loop (`apps/qa/engine.py`); its web path is 🔜 M7, no issue.
+- **The query side is small, explicit control flow**: a router, retrieval and generation; for the campus source the command-line agent adds a deepening loop of at most three fetches (`route()` and `deepen()` in `rag/agent.py`; the state machine is [unifi-web-source.md](unifi-web-source.md)). The web API does not run the loop (`apps/qa/engine.py`); its web path is 🔜 M5 `#254`.
 - **The LLM is the last and least important step.** If retrieval misses the right excerpt, generation can only invent. RAGAS measures *context precision/recall* (retrieval) and *faithfulness* (generation) separately so that the blame lands in the right place (✅ `rag/eval.py`, [experiment-log.md](experiment-log.md), entry of 2026-11-02).
 
 ## 2. Steps 0–1 · probe and parse
