@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from rag.formatcheck import CHECKS, run_checks, uncited
+from rag.formatcheck import CHECKS, dates_in, gives_a_date, run_checks, uncited
 
 EXCERPTS = [
     "Segreteria studenti: Segreteria.Ingegneria@unifi.it, tel. +39 055-2757000.",
@@ -52,6 +52,30 @@ def test_an_answer_that_gives_a_date_names_its_academic_year() -> None:
     ]
     for answer in undated:
         assert check("academic_year", answer) is None, answer
+
+
+def test_every_day_of_a_list_or_a_range_is_a_date() -> None:
+    february = [(17, 2, 2027), (18, 2, 2027), (19, 2, 2027)]
+    for answer in (
+        "Gli appelli sono il 17, 18 e 19 febbraio 2027.",
+        "Appello: 17/02/2027 18/02/2027 19/02/2027",
+        "The sessions are on February 17, 18 and 19, 2027.",
+        "答辩日期为2027年2月17日、18日和19日。",
+    ):
+        assert dates_in(answer) == february, answer
+    for answer in ("dal 17 al 19 febbraio", "tra il 17 e il 19 febbraio", "17-19/02"):
+        assert dates_in(answer) == [(17, 2, None), (19, 2, None)], answer
+    assert dates_in("entro il 18.01.2027, o dal 2027-02-14 al 16/03/27") == [
+        (18, 1, 2027),
+        (14, 2, 2027),
+        (16, 3, 2027),
+    ]
+    # A year, a decree and a mark beside a date are no days of its list.
+    assert dates_in("Nel 2026 e 17 febbraio; D.M. 270/04 e 3 marzo") == [
+        (17, 2, None),
+        (3, 3, None),
+    ]
+    assert not gives_a_date("Il voto è 18/30, 1/2 punto in più dal 2027.")
 
 
 def test_every_citation_names_an_excerpt_the_answer_was_given() -> None:

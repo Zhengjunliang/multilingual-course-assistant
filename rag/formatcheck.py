@@ -9,7 +9,7 @@ them on every answer and counts each over the answers it applies to.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from rag.chunk import detect_locale
 from rag.goldchat import PERSONAL_DATA
@@ -19,6 +19,15 @@ if TYPE_CHECKING:
 
 CHECKS = ("academic_year", "citations", "language", "steps", "contacts")
 
+
+class AnswerDate(NamedTuple):
+    """A day an answer names; the year is None when the answer leaves it out."""
+
+    day: int
+    month: int
+    year: int | None
+
+
 _IT_MONTHS = (
     "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre"
 )
@@ -26,17 +35,39 @@ _IT_MONTHS = (
 _EN_MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 _NUMERIC_DATES = (
     # Without a year the month takes its two digits: `1/2` is a half.
-    re.compile(r"(?<![\d/])(?P<day>\d{1,2})/(?P<month>\d{2})(?![\d/])"),
-    re.compile(r"(?<![\d/])(?P<day>\d{1,2})/(?P<month>\d{1,2})/(?:\d{4}|\d{2})(?![\d/])"),
-    re.compile(r"(?<![\d.-])(?P<day>\d{1,2})([.-])(?P<month>\d{1,2})\2\d{4}(?!\d)"),
-    re.compile(r"(?<![\d-])\d{4}-(?P<month>\d{2})-(?P<day>\d{2})(?![\d-])"),
+    re.compile(r"(?<![\d/])(?P<day>\d{1,2})/(?P<month>\d{2})(?![\d/])(?P<year>)"),
+    re.compile(r"(?<![\d/])(?P<day>\d{1,2})/(?P<month>\d{1,2})/(?P<year>\d{4}|\d{2})(?![\d/])"),
+    re.compile(r"(?<![\d.-])(?P<day>\d{1,2})([.-])(?P<month>\d{1,2})\2(?P<year>\d{4})(?!\d)"),
+    re.compile(r"(?<![\d-])(?P<year>\d{4})-(?P<month>\d{2})-(?P<day>\d{2})(?![\d-])"),
 )
 _ORDINAL = "°|º|st|nd|rd|th"  # spellchecker:disable-line
-_WRITTEN_DATE = re.compile(
-    rf"(?<!\d)\d{{1,2}}(?:{_ORDINAL})?\s+(?:(?i:{_IT_MONTHS})|(?:{_EN_MONTHS}))\b"
-    rf"|\b(?:{_EN_MONTHS})\s+\d{{1,2}}(?!\d)"
-    r"|\d{1,2}\s*月\s*\d{1,2}\s*[日号]"
+_WRITTEN_DATES = (
+    re.compile(
+        rf"(?<!\d)(?P<day>\d{{1,2}})(?:{_ORDINAL})?\s+"
+        rf"(?P<month>(?i:{_IT_MONTHS})|(?:{_EN_MONTHS}))\b(?:,?\s+(?P<year>\d{{4}})(?!\d))?"
+    ),
+    re.compile(
+        rf"\b(?P<month>{_EN_MONTHS})\s+(?P<day>\d{{1,2}})(?!\d)(?:{_ORDINAL})?"
+        r"(?P<more>(?:\s*(?:,\s*and\b|,|and\b|to\b|[-\N{EN DASH}])\s*\d{1,2}(?!\d))*)"
+        r"(?:,?\s+(?P<year>\d{4})(?!\d))?"
+    ),
+    re.compile(
+        r"(?:(?P<year>\d{4})\s*年\s*)?(?P<month>\d{1,2})\s*月\s*(?P<day>\d{1,2})\s*[日号]"
+        r"(?P<more>(?:\s*[、,\N{FULLWIDTH COMMA}和至到~-]\s*\d{1,2}\s*[日号])*)"
+    ),
 )
+# The days written before a date that share its month: `17, 18 e 19 febbraio`,
+# `dal 17 al 19/02/2027`.
+_DAYS_BEFORE = re.compile(
+    rf"(?<![\d/.-])(?:\d{{1,2}}(?:{_ORDINAL})?"
+    r"\s*(?:,\s*(?:e|ed|and)\b|,|\b(?:e|ed|al|and|to)\b|[-\N{EN DASH}])\s*(?:il\s+)?)+$",
+    re.IGNORECASE,
+)
+_MONTHS = {
+    name.casefold(): number
+    for names in (_IT_MONTHS, _EN_MONTHS)
+    for number, name in enumerate(names.split("|"), start=1)
+}
 _ACADEMIC_YEAR = re.compile(
     r"(?<![\d/-])(?P<first>20\d{2})\s?[/\-\N{EN DASH}\N{EM DASH}]\s?"
     r"(?P<second>20\d{2}|\d{2})(?![\d/])"
@@ -63,14 +94,33 @@ _PHONE = PERSONAL_DATA["phone"][0]
 _WRITTEN_AT = re.compile(r"\s*[(\[]\s*at\s*[)\]]\s*", re.IGNORECASE)
 
 
+def dates_in(answer: str) -> list[AnswerDate]:
+    """Every day the answer names with its month, in figures or in words, in
+    the order they are written; a list or a range gives each day it writes.
+    `18/30`, a mark, is none: no month is the thirtieth; nor is `1/2`."""
+    dates: list[tuple[int, AnswerDate]] = []
+    for pattern in (*_NUMERIC_DATES, *_WRITTEN_DATES):
+        for found in pattern.finditer(answer):
+            named = found["month"]
+            month = int(named) if named.isdecimal() else _MONTHS[named.casefold()]
+            written = found["year"]
+            year = int(written) + (2000 if len(written) == 2 else 0) if written else None
+            before = _DAYS_BEFORE.search(answer, 0, found.start("day"))
+            days = [
+                *re.findall(r"\d+", before[0] if before else ""),
+                found["day"],
+                *re.findall(r"\d+", found.groupdict().get("more") or ""),
+            ]
+            dates += [
+                (found.start(), AnswerDate(int(day), month, year))
+                for day in days
+                if 1 <= int(day) <= 31 and 1 <= month <= 12
+            ]
+    return [found for _, found in sorted(dates, key=lambda entry: entry[0])]
+
+
 def gives_a_date(answer: str) -> bool:
-    """A day and a month, in figures or in words. `18/30`, a mark, is none:
-    no month is the thirtieth; nor is `1/2`."""
-    return _WRITTEN_DATE.search(answer) is not None or any(
-        1 <= int(found["day"]) <= 31 and 1 <= int(found["month"]) <= 12
-        for pattern in _NUMERIC_DATES
-        for found in pattern.finditer(answer)
-    )
+    return bool(dates_in(answer))
 
 
 def names_an_academic_year(answer: str) -> bool:
