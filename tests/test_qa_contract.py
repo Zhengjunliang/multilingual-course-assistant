@@ -50,7 +50,7 @@ from apps.qa.feedback_serializers import (
     RatedAnswerSerializer,
 )
 from apps.qa.feedback_views import FeedbackPagination
-from apps.qa.models import HISTORY_WINDOW_TURNS, MAX_COMMENT_CHARS, Feedback
+from apps.qa.models import MAX_COMMENT_CHARS, Feedback
 from apps.qa.serializers import (
     MAX_ADDED_EDITIONS,
     MAX_HISTORY_ANSWER_CHARS,
@@ -65,6 +65,7 @@ from apps.qa.serializers import (
     TurnSerializer,
 )
 from rag.agent import RouteDecision
+from rag.answer import HISTORY_WINDOW_TURNS
 
 if TYPE_CHECKING:
     from pydantic import BaseModel

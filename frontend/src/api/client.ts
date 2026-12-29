@@ -22,7 +22,7 @@ export function answerPath(id: string): string {
 
 /**
  * The server's caps on a request (apps/qa/serializers.py and the history window
- * of apps/qa/models.py), mirrored so a client can stay inside them rather than
+ * of rag/answer.py), mirrored so a client can stay inside them rather than
  * meet a 400. `tests/test_qa_contract.py` fails when either side moves alone.
  */
 export const MAX_QUESTION_CHARS = 1000;

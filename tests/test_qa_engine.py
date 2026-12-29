@@ -186,7 +186,7 @@ def test_retrieval_takes_turns_and_generation_does_not(monkeypatch: pytest.Monke
 
     decision = RouteDecision.model_validate_json(SLIDES_ROUTE)
     monkeypatch.setattr(engine_module, "route", lambda *_args: decision)
-    monkeypatch.setattr(engine_module, "search", counted_search)
+    monkeypatch.setattr(engine_module, "retrieve", counted_search)
     monkeypatch.setattr(engine_module, "answer", side_by_side)
     engine = Engine(
         client=cast("QdrantClient", SimpleNamespace(collection_exists=lambda _name: True)),
