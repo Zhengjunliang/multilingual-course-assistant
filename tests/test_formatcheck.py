@@ -70,9 +70,14 @@ def test_every_day_of_a_list_or_a_range_is_a_date() -> None:
         (14, 2, 2027),
         (16, 3, 2027),
     ]
-    for answer in ("**17**, **18** e **19 febbraio 2027**", "2027年2月17、18和19日"):
+    for answer in (
+        "**17**, **18** e **19 febbraio 2027**",
+        "**Appello:**17, 18 e 19 febbraio 2027",
+        "2027年2月17、18和19日",
+    ):
         assert dates_in(answer) == february, answer
-    assert dates_in("2027年2月17-19日") == [(17, 2, 2027), (19, 2, 2027)]
+    for dash in "-~\N{EN DASH}\N{FULLWIDTH TILDE}":
+        assert dates_in(f"2027年2月17{dash}19日") == [(17, 2, 2027), (19, 2, 2027)], dash
     assert dates_in("ore 13:30, 17 febbraio 2027") == [(17, 2, 2027)]
     # A year, a decree and a mark beside a date are no days of its list.
     assert dates_in("Nel 2026 e 17 febbraio; D.M. 270/04 e 3 marzo") == [
