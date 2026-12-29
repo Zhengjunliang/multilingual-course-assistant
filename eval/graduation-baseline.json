@@ -1,0 +1,144 @@
+{
+  "run_id": "graduation-baseline",
+  "generated_at": "2026-12-29T16:55:04+00:00",
+  "code": {
+    "commit": "416fb18659a24e060d31dda96b51ab3c12226a98",
+    "dirty": false
+  },
+  "gold": {
+    "path": "gold/graduation.jsonl",
+    "sha256": "277d096974559c7df0bbacffa19ee684db85ed74ff2a4883861ccea029f9f534",
+    "split": "all"
+  },
+  "scope": [],
+  "index": {
+    "points": {
+      "slides": {
+        "points": 2669
+      },
+      "unifi_web": {
+        "points": 72054,
+        "runs": {
+          "crawl-20261215-221634": 72054
+        }
+      }
+    },
+    "snapshot": {
+      "directory": "20261216-165050",
+      "taken_at": "2026-12-16T16:50:50+00:00",
+      "sha256": {
+        "slides": "d8bcd4dafb334713e0565b7077fe87af816f316283041110f2ec8fb52b9bec35",
+        "unifi_web": "acba4340e9047e2c9310747aceb4f55845a4289193de4b807d206ea33bf8e58f"
+      }
+    }
+  },
+  "retrieval_settings": {
+    "dense_model": "Qwen/Qwen3-Embedding-0.6B",
+    "rerank_model": "Qwen/Qwen3-Reranker-0.6B",
+    "top_k": 5,
+    "relevance_cutoff": 0.5
+  },
+  "system": {
+    "model": "Qwen/Qwen3-4B-Instruct-2507",
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "quantisation": "fp16",
+    "server": {
+      "version": "0.32.0"
+    },
+    "sampling": {
+      "temperature": 0.0,
+      "seed": 0
+    }
+  },
+  "answers": {
+    "path": "data/eval/graduation-baseline/dialogue.jsonl",
+    "sha256": "1356ad9af8525b2409ba54f91216877fed520507f7dbe5c192eefe7c4290f60e"
+  },
+  "labels": {
+    "dev": {
+      "sha256": "1b9f8f0c463ec9473b0de49f4e937d2a6f75dec4167bc6f53719c3aeb0fbffcf",
+      "agreement": {
+        "cells": 36,
+        "same_label": 35,
+        "turns": 18,
+        "same_on_other_errors": 18
+      },
+      "total": {
+        "passed": 0,
+        "dialogues": 3,
+        "wrong": 13,
+        "must": {
+          "said": 7,
+          "of": 27
+        },
+        "wrong_language": 1
+      },
+      "dialogues": {
+        "d001": {
+          "passed": false,
+          "wrong": 3,
+          "must": {
+            "said": 1,
+            "of": 10
+          },
+          "wrong_language": 0,
+          "causes": {
+            "chunk-split": 1,
+            "misread": 4,
+            "misrouted": 1,
+            "not-retrieved": 5
+          }
+        },
+        "d002": {
+          "passed": false,
+          "wrong": 7,
+          "must": {
+            "said": 2,
+            "of": 8
+          },
+          "wrong_language": 0,
+          "causes": {
+            "misrouted": 1,
+            "no-date": 4,
+            "not-retrieved": 4,
+            "wrong-programme": 1
+          }
+        },
+        "d003": {
+          "passed": false,
+          "wrong": 3,
+          "must": {
+            "said": 4,
+            "of": 9
+          },
+          "wrong_language": 1,
+          "causes": {
+            "forgot": 1,
+            "misread": 1,
+            "misrouted": 3,
+            "not-retrieved": 2
+          }
+        }
+      }
+    },
+    "heldout": {
+      "sha256": "aca6fd84b37fe6ee73c39f5142095b8a99e2c67d6c3f85d32bda02518702bc95",
+      "agreement": {
+        "cells": 25,
+        "same_label": 24,
+        "turns": 18,
+        "same_on_other_errors": 15
+      },
+      "total": {
+        "passed": 0,
+        "dialogues": 3,
+        "wrong": 12,
+        "must": {
+          "said": 3,
+          "of": 21
+        },
+        "wrong_language": 1
+      }
+    }
+  }
+}

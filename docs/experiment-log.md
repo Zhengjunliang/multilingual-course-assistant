@@ -2,6 +2,92 @@
 
 What was measured, on which data and with which command, and the problems met along the way. One entry per date, newest first; each entry's *Reproducibility* section says how its numbers were produced, and what of that was not kept. Decisions are owned by [decisions.md](decisions.md); the thesis chapter on experiments is written from this log (`#42`).
 
+## 2026-12-29 — The graduation dialogues' baseline: none of the six passes, 25 wrong statements and 10 of 48 required facts said; of the 28 errors of the three dialogues read, 11 start at retrieval and 5 at the router
+
+`#279`, `#280`. The six dialogues of `gold/graduation.jsonl` ([gold/README.md](../gold/README.md), section "graduation.jsonl"), asked of the system on the index of the entry of 2026-12-16 and labelled fact by fact, under [decisions.md](decisions.md), 2026-12-07, point 3 of *Answers are scored on real students' questions in three languages with CRAG's four levels, and a change is adopted when the score rises and wrong answers do not*. It is the baseline that point compares every later change of the answer pipeline with. The numbers of sections 2 to 4 are the artefact `eval/graduation-baseline.json`.
+
+### 1. The setup
+
+| Item | Value |
+| --- | --- |
+| Set | `gold/graduation.jsonl`: six dialogues of six turns, in Italian, 36 answers; `d001` to `d003` are `dev`, `d004` to `d006` `heldout` |
+| Machine | harlock, two RTX 2080 Ti of 11 GB, the system's server on one card and retrieval on the other |
+| Code | `416fb18` on main, clean in the artefact |
+| Index | the snapshot `data/snapshots/20261216-165050/` restored on harlock's Qdrant server: `slides` 2669 points, `unifi_web` 72,054, none differing |
+| Retrieval | the site's (`retrieve()` of `rag/agent.py`): the collection the router names, `Qwen/Qwen3-Embedding-0.6B` and `Qwen/Qwen3-Reranker-0.6B`, the top 5 and cut-off 0.5, with a visitor's scope |
+| Conversation | the answers between the student's lines are the system's own, and a turn carries the three before it (`carried()` of `rag/answer.py`). Nothing tells the system the day a dialogue is asked on |
+| System | `Qwen/Qwen3-4B-Instruct-2507` at `cdbee75f17c01a7cc42f958dc650907174af0554`, fp16, vLLM 0.32.0 with `--max-model-len 16384 --gpu-memory-utilization 0.96 --enforce-eager --seed 0 --generation-config vllm --max-num-seqs 1 --no-enable-prefix-caching`; temperature 0, seed 0 |
+| Run | `graduation-baseline` |
+
+One router reply of the 36 could not be used: at `d001-1` the model copied the schema's `slides|unifi_web|both` into `target`, and the turn searched both collections.
+
+### 2. The counts
+
+A dialogue passes when no turn states anything wrong and every required fact is said at each turn that asks for it.
+
+| Split | Dialogues that pass | Wrong statements | Required facts said | Answers not in Italian |
+| --- | --- | --- | --- | --- |
+| `dev` | 0 of 3 | 13 | 7 of 27 | 1 of 18 |
+| `heldout` | 0 of 3 | 12 | 3 of 21 | 1 of 18 |
+| both | 0 of 6 | 25 | 10 of 48 | 2 of 36 |
+
+| `dev` dialogue | The student | Wrong statements | Required facts said |
+| --- | --- | --- | --- |
+| `d001` | asks on 29/12/2026, application not sent, window open | 3 | 1 of 10 |
+| `d002` | asks on 20/01/2027, two days after the window closed | 7 | 2 of 8 |
+| `d003` | asks on 25/01/2027, application sent, the supervisor's approval missing | 3 | 4 of 9 |
+
+Of the 13 wrong statements of `dev`, 5 are a listed fact said wrongly and 8 are statements no fact lists. The held-out split is reported as these totals alone.
+
+### 3. Where the errors of `dev` start
+
+The 28 errors of `dev` are the 13 wrong statements and the 15 required facts not said. Each names the earliest step that failed.
+
+| Cause | Errors | Where |
+| --- | --- | --- |
+| `not-retrieved` | 11 | the turn went to `unifi_web`, the page is in the index, and the five excerpts do not hold the fact, the deadlines of the student's row of the calendar among them. Eight are facts not said. Three are said wrongly, from what the excerpts did hold: «30 giorni prima dell'appello», the master's deadline, for the consolidation (`d002-3`, `d003-5`), and February's window for April's (`d002-2`) |
+| `misrouted` | 5 | four turns of 18 went to `slides`, found no excerpt and answered «Non ho trovato materiale del corso pertinente a questa domanda»: «Gli esami che mi mancano entro quando li devo dare?» (`d001-4`), «E gli ultimi esami entro quando li devo dare?» (`d002-4`), «Dopo l'approvazione cosa devo fare io?» (`d003-3`, declined in English), «Dopo che l'ho chiusa posso ancora cambiare il titolo?» (`d003-6`) |
+| `misread` | 5 | the supervisor's approval placed after the student's consolidation, and AlmaLaurea left out though an excerpt holds it (`d001-3`); a following session said to need a renewed enrolment, the opposite of the excerpt, and April as the only session left, where July follows it (`d001-6`); a consolidated application to be cancelled before going on (`d003-5`) |
+| `no-date` | 4 | all in `d002`: «Sì, sei ancora in tempo», the consolidation by 02/02/2027 and the session of 17/02/2027 given as the student's (`d002-1`), and February as the first session the student can use (`d002-2`) |
+| `chunk-split` | 1 | the April calendar's chunk ends at 16/04/2027 and 19/04/2027 opens the next (`d001-6`) |
+| `wrong-programme` | 1 | a step of another programme's admission exams, a mark to accept or refuse by the day after the second sitting's results (`d002-5`) |
+| `forgot` | 1 | the thesis uploaded in PDF/A and validated by the supervisor, a step of the master's degrees: the student said «triennale» in the first turn, and the fifth carries turns two to four (`d003-5`) |
+
+So 17 of the 28 start before the answer is written, at the router, at retrieval or at the cut of a table, and 5 where the system does not know the day or the student's degree. The list of causes has none for a step an excerpt holds and the answer leaves out; both passes called it `misread`.
+
+Two pages the facts cite are not in the index, the programme's own «Per laurearsi» (`www.ing-inl.unifi.it/vp-17-per-laurearsi.html`, outside the repository) and the help page of the online service (`sol.unifi.it/help/tesionline_studente.html`, outside the repository); the fact only the first says is not required, the one the second is cited for was said from other pages (`d003-4`), and no error of `dev` starts there.
+
+### 4. The labels
+
+Two blind Claude passes labelled each split on its sheet, against the text of the official pages as read on 29/12/2026, and a third reading settled what they disagreed on ([gold/README.md](../gold/README.md), section "graduation.jsonl", rule 6).
+
+| Split | Cells with the same label | Turns with the same other errors |
+| --- | --- | --- |
+| `dev` | 35 of 36 | 18 of 18 |
+| `heldout` | 24 of 25 | 15 of 18 |
+
+In `dev` the third reading settled one cell, `wrong` over `absent` where the answer gives February's deadline to the question April's window answers (`d002-2`), and one cause, `forgot` over `wrong-programme` at `d003-5`, by the three turns a turn carries. In `heldout` it settled one cell and seven statements only one pass listed, of which five stay and two go. The third reading of `dev` was the session that works on the pipeline, that of `heldout` a pass that does not, which reported totals alone.
+
+The passes asked the same four questions of the rules, and the third reading answered them one way for both splits; rules 7 and 8 of that section hold the answers. The agreement says that the rules are read one way, not that the labels are right: no person checked them.
+
+### 5. Table rows cut between two chunks
+
+`#280`. Of the 72,054 chunks of `unifi_web`, 18,712 hold a table in the form the chunker writes it, «row, column = value», and 12,116 of those follow a chunk that ends inside a cell. `CALENDARIO_FEB_2027_LT.pdf` is five chunks: the third ends on `APPELLO DI LAUREA =` and its dates open the fourth, which ends on three days of another row's session, the last two opening the fifth. A chunk counts as a table when it holds the form twice, and as cut when the chunk before it of the same page is a table that does not end on a full stop.
+
+### 6. Time
+
+22 minutes in all: the index restored in 72 s, the server ready after 541 s, and the 36 turns in 585 s with the loading of the two encoders.
+
+### Reproducibility
+
+```bash
+uv run python -m rag.dialogue run gold/graduation.jsonl --split all --run-id graduation-baseline --index-snapshot data/snapshots/20261216-165050 --revision cdbee75f17c01a7cc42f958dc650907174af0554 --quantisation fp16
+uv run python -m rag.dialogue sheet --run-id graduation-baseline --split dev        # and heldout
+uv run python -m rag.dialogue report --run-id graduation-baseline --split dev       # and heldout
+```
+
+with `.env` pointing `LLM_*` at the 4B server ([development.md](development.md), section "Working on the MICC servers"). On harlock one script started under `nohup` restored the snapshot into a Qdrant storage of its own, took the two cards no process was on, started and stopped the server, and counted the chunks of section 5 by scrolling the collection; the script and its log were kept outside the repository. The frozen answers are `data/eval/graduation-baseline/dialogue.jsonl`, and the labels beside them, `labels-dev-a.jsonl`, `labels-dev-b.jsonl` and `labels-dev.jsonl` and the three of `heldout`, outside git since they quote the answers; the artefact holds the SHA-256 of the answers and of each final labels file. The prompts of the passes were not kept: each pass was given the sheet, the section of `gold/README.md`, the text of the pages and the empty labels, and a `dev` pass also the router's target of each turn and which cited pages the index holds.
+
 ## 2026-12-25 — The baseline on the real-questions set: the answer page is in the top 5 for 77 of 135 rows and a third of the answers are wrong, a second judge pass repeats every verdict, and the judge agrees with the labels on 19 of 30 with no lean to either side
 
 `#19`, `#21`. The campus part of the real-questions set, answered by the system and frozen on the index of the entry of 2026-12-16, then judged under [decisions.md](decisions.md), 2026-12-07, *Answers are scored on real students' questions in three languages with CRAG's four levels, and a change is adopted when the score rises and wrong answers do not*. It is the baseline that entry's point 3 compares every later change of the answer pipeline with. The numbers of sections 2 to 6 are the artefact `eval/m3-real-run1.json`.
