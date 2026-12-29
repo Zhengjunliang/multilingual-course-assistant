@@ -37,7 +37,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from rag.agent import RouteDecision, retrieve, route
+from rag.agent import FALLBACK_REASON, RouteDecision, retrieve, route
 from rag.answer import Turn, answer, carried, source_marker
 from rag.chunk import detect_locale
 from rag.eval import (
@@ -271,8 +271,8 @@ def replay(
 
 @contextmanager
 def _undisclosed(split: Split) -> Generator[None]:
-    """A reply the router cannot use is logged with its text (rag/llm.py); the
-    held-out split's is kept in the frozen turn alone."""
+    """A reply the router cannot use is logged with its text (rag/llm.py): not
+    for the held-out split, whose failures `run` only counts."""
     log = logging.getLogger("rag.llm")
     log.disabled = split == "heldout"
     try:
@@ -338,6 +338,8 @@ def run(args: argparse.Namespace) -> None:
                         print(f"{turn.id} {turn.locale} {turn.route.target} hits {len(turn.hits)}")
             print(f"dialogues {len({turn.dialogue for turn in turns})}/{len(dialogues)}")
 
+    unusable = sum(turn.route.reason == FALLBACK_REASON for turn in turns)
+    print(f"router replies not used: {unusable}/{len(turns)}")
     turns_path.parent.mkdir(parents=True, exist_ok=True)
     turns_path.write_bytes("".join(turn.model_dump_json() + "\n" for turn in turns).encode("utf-8"))
     artefact = {
@@ -530,6 +532,10 @@ def _unmatched(errors: Iterable[OtherError], others: Sequence[OtherError]) -> li
     ]
 
 
+def _same_errors(one: Sequence[OtherError], other: Sequence[OtherError]) -> bool:
+    return len(one) == len(other) and not _unmatched(one, other) and not _unmatched(other, one)
+
+
 def agreement(one: Sequence[LabelledTurn], other: Sequence[LabelledTurn]) -> dict[str, Any]:
     """How often the two blind passes gave the same label. It says that the
     rules are read one way, not that the labels are right."""
@@ -539,10 +545,7 @@ def agreement(one: Sequence[LabelledTurn], other: Sequence[LabelledTurn]) -> dic
         "cells": len(cells),
         "same_label": sum(a == b for a, b in cells),
         "turns": len(pairs),
-        "same_on_other_errors": sum(
-            not _unmatched(a.errors, b.errors) and not _unmatched(b.errors, a.errors)
-            for a, b in pairs
-        ),
+        "same_on_other_errors": sum(_same_errors(a.errors, b.errors) for a, b in pairs),
     }
 
 
@@ -562,7 +565,12 @@ def resettled(
             changed.append(f"{c.id} in_locale")
         alone = _unmatched(a.errors, b.errors)
         shared = [error for error in a.errors if error not in alone]
-        if _unmatched(shared, c.errors) or _unmatched(c.errors, [*a.errors, *b.errors]):
+        recounted = _same_errors(a.errors, b.errors) and len(c.errors) != len(a.errors)
+        if (
+            recounted
+            or _unmatched(shared, c.errors)
+            or _unmatched(c.errors, [*a.errors, *b.errors])
+        ):
             changed.append(f"{c.id} errors")
     return changed
 

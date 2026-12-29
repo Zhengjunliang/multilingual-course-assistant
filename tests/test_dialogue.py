@@ -158,6 +158,7 @@ def test_a_run_prints_no_turn_of_the_held_out_split(
     assert "d004" not in printed
     assert "a dev reply" in caplog.text
     assert "a held-out reply" not in caplog.text
+    assert "router replies not used: 2/10" in printed
 
 
 def label(split: str, name: str = "", **first: Any) -> None:
@@ -279,6 +280,9 @@ WINDOW = INVENTED | {"quote": "La domanda si presenta entro", "why": "it is sent
         ([INVENTED, WINDOW], [INVENTED, WINDOW], [INVENTED], False),
         ([INVENTED], [INVENTED], [WINDOW], False),
         ([INVENTED], [INVENTED], [INVENTED, WINDOW], False),
+        # Two errors are not one because a single quote holds both, nor one two.
+        ([INVENTED, WINDOW], [INVENTED, WINDOW], [INVENTED | {"quote": DEADLINE}], False),
+        ([INVENTED], [INVENTED], [INVENTED, SHORTER], False),
         # Each pass found one of its own: the third reading settles both.
         ([INVENTED], [WINDOW], [], True),
         ([INVENTED], [WINDOW], [WINDOW], True),
