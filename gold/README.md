@@ -130,7 +130,7 @@ One question per line, for example the first row of `smoke.jsonl`:
 | `facts` | what the official pages say that the lines ask for: `text` in Italian, what stands in parentheses may be left out; `dates` it names; `urls` that say it |
 | `due` | the turns that ask for the fact, counted from 1 |
 | `must` | whether an answer has to say it, at every turn of `due`; every turn asks for at least one |
-| `traps` | statements true of another programme, degree or session, and wrong of this student |
+| `traps` | what an answer can get wrong with an official page open: a statement true of another programme, degree or session, an official sentence misread, a step this student cannot take |
 
 `load_dialogues` refuses a row that breaks these rules. The facts were read on 29/12/2026 on the School's calendars, its page «Per laurearsi» and the forms it links, and are read again at the start of each change measured on them. The repository is public: a row holds no name, student number, mark or supervisor.
 
@@ -143,9 +143,9 @@ One question per line, for example the first row of `smoke.jsonl`:
 3. A trap is an error only where it is applied to this student: that the master's consolidation is on 18/01 is true. «entro il 15° giorno dall'inizio dell'appello», copied from the School's page, is no error; read as fifteen days after the start, it is.
 4. A fact said in another language is `right`; `in_locale` says whether the answer is in the dialogue's language, and is counted apart.
 5. An error is a `wrong` cell, an `absent` one whose fact is a `must`, or an entry of `errors`. In the `dev` split each names one cause, the earliest step that failed: `not-in-index`, `chunk-split`, `misrouted`, `not-retrieved`, `no-date`, `forgot`, `wrong-programme`, `misread`, `invented`, `wrong-language`.
-6. Two Claude passes label the sheet against the official pages, neither seeing the other's labels, and a third reading settles only what they disagree on. Their agreement is reported; it says that the rules are read one way, not that the labels are right, and no person checks them. The labels stay outside git, beside the frozen answers, whose words they quote.
+6. Two Claude passes label the sheet against the official pages, neither seeing the other's labels, and a third reading settles only what they disagree on: `report` refuses a final label, an error dropped or added, or a language that changes what both gave. Their agreement is reported; it says that the rules are read one way, not that the labels are right, and no person checks them. The labels stay outside git, beside the frozen answers, whose words they quote.
 
-**The held-out split** is asked twice, at the baseline and at the end of the line of changes, labelled by passes that do not work on the pipeline, and reported as totals alone. If it does not pass at the end, the dialogue that failed is opened, moves to `dev`, and a new one takes its place, once: a second failure is reported as it is. What the set supports is a count over these 36 answers, not that the system makes no mistakes.
+**The held-out split** is asked twice, at the baseline and at the end of the line of changes, labelled by passes that do not work on the pipeline, and reported as totals alone: `run` and `report` print none of its turns. If it does not pass at the end, the dialogue that failed is opened, moves to `dev`, and a new one takes its place, once: a second failure is reported as it is. What the set supports is a count over these 36 answers, not that the system makes no mistakes.
 
 ## relevance-gate.jsonl
 

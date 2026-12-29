@@ -52,14 +52,14 @@ _WRITTEN_DATES = (
         r"(?:,?\s+(?P<year>\d{4})(?!\d))?"
     ),
     re.compile(
-        r"(?:(?P<year>\d{4})\s*年\s*)?(?P<month>\d{1,2})\s*月\s*(?P<day>\d{1,2})\s*[日号]"
-        r"(?P<more>(?:\s*[、,\N{FULLWIDTH COMMA}和至到~-]\s*\d{1,2}\s*[日号])*)"
+        r"(?:(?P<year>\d{4})\s*年\s*)?(?P<month>\d{1,2})\s*月\s*(?P<day>\d{1,2})"
+        r"(?P<more>(?:\s*[日号]?\s*[、,\N{FULLWIDTH COMMA}和至到~-]\s*\d{1,2})*)\s*[日号]"
     ),
 )
 # The days written before a date that share its month: `17, 18 e 19 febbraio`,
 # `dal 17 al 19/02/2027`.
 _DAYS_BEFORE = re.compile(
-    rf"(?<![\d/.-])(?:\d{{1,2}}(?:{_ORDINAL})?"
+    rf"(?<![\d/.:-])(?:\d{{1,2}}(?:{_ORDINAL})?"
     r"\s*(?:,\s*(?:e|ed|and)\b|,|\b(?:e|ed|al|and|to)\b|[-\N{EN DASH}])\s*(?:il\s+)?)+$",
     re.IGNORECASE,
 )
@@ -98,6 +98,7 @@ def dates_in(answer: str) -> list[AnswerDate]:
     """Every day the answer names with its month, in figures or in words, in
     the order they are written; a list or a range gives each day it writes.
     `18/30`, a mark, is none: no month is the thirtieth; nor is `1/2`."""
+    answer = answer.replace("**", "")
     dates: list[tuple[int, AnswerDate]] = []
     for pattern in (*_NUMERIC_DATES, *_WRITTEN_DATES):
         for found in pattern.finditer(answer):

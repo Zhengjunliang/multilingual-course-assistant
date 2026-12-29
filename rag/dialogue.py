@@ -205,8 +205,9 @@ def _official(url: str) -> bool:
 
 
 def _rows[RowT: BaseModel](path: Path, row: type[RowT]) -> list[RowT]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [row.model_validate_json(line) for line in lines if line.strip()]
+    return [
+        row.model_validate_json(line) for line in path.read_bytes().splitlines() if line.strip()
+    ]
 
 
 def load_dialogues(path: Path) -> list[Dialogue]:
@@ -319,7 +320,9 @@ def run(args: argparse.Namespace) -> None:
         for dialogue in dialogues:
             for turn in replay(dialogue, client, dense, sparse, reranker, completer, streamer):
                 turns.append(turn)
-                print(f"{turn.id} {turn.locale} {turn.route.target} hits {len(turn.hits)}")
+                if dialogue.split == "dev":
+                    print(f"{turn.id} {turn.locale} {turn.route.target} hits {len(turn.hits)}")
+            print(f"dialogues {len({turn.dialogue for turn in turns})}/{len(dialogues)}")
 
     turns_path.parent.mkdir(parents=True, exist_ok=True)
     turns_path.write_bytes("".join(turn.model_dump_json() + "\n" for turn in turns).encode("utf-8"))
@@ -515,6 +518,35 @@ def agreement(one: Sequence[LabelledTurn], other: Sequence[LabelledTurn]) -> dic
     }
 
 
+def resettled(
+    one: Sequence[LabelledTurn], other: Sequence[LabelledTurn], final: Sequence[LabelledTurn]
+) -> list[str]:
+    """What the third reading changed though both passes said the same."""
+
+    def said(label: LabelledTurn) -> dict[str, object]:
+        cells: dict[str, object] = {key: cell.label for key, cell in label.facts.items()}
+        return cells | {"errors": bool(label.errors), "in_locale": label.in_locale}
+
+    return [
+        f"{c.id} {key}"
+        for a, b, c in zip(one, other, final, strict=True)
+        for key, settled in said(c).items()
+        if said(a)[key] == said(b)[key] != settled
+    ]
+
+
+def refuse(path: Path, split: Split, found: Sequence[str]) -> None:
+    """Stop on labels that cannot be counted. The held-out split's reasons quote
+    its answers: they go to a file for whoever labels it, not to the terminal."""
+    if not found:
+        return
+    if split == "dev":
+        raise SystemExit(f"{path}:\n" + "\n".join(found))
+    reasons = path.with_name(f"problems-{split}.txt")
+    reasons.write_text(f"{path}:\n" + "\n".join(found) + "\n", encoding="utf-8")
+    raise SystemExit(f"{path}: {len(found)} problems, listed in {reasons}")
+
+
 def report(args: argparse.Namespace) -> None:
     artefact, dialogues, turns = load_split(args.run_id, args.split)
     directory = Path(artefact["answers"]["path"]).parent
@@ -529,16 +561,10 @@ def report(args: argparse.Namespace) -> None:
         read[path] = _rows(path, LabelledTurn)
         # The held-out split is counted and not explained.
         causes = path == final_path and args.split == "dev"
-        if found := problems(read[path], by_id, turns, causes=causes):
-            raise SystemExit(f"{path}:\n" + "\n".join(found))
+        refuse(path, args.split, problems(read[path], by_id, turns, causes=causes))
     one, other, final = read.values()
-    if changed := [
-        f"{label.id} {key}"
-        for a, b, label in zip(one, other, final, strict=True)
-        for key, cell in label.facts.items()
-        if a.facts[key].label == b.facts[key].label != cell.label
-    ]:
-        raise SystemExit(f"{final_path} changes a label both passes gave: {', '.join(changed)}")
+    changed = resettled(one, other, final)
+    refuse(final_path, args.split, [f"changes what both passes gave: {entry}" for entry in changed])
 
     labels = {label.id: label for label in final}
     counts = {dialogue.id: count(dialogue, turns, labels) for dialogue in dialogues}
