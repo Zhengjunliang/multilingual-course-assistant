@@ -131,16 +131,30 @@ def test_a_dialogue_is_replayed_as_a_visitor_with_its_own_answers_as_history(
 
 @pytest.fixture
 def answered(replies: list[str]) -> None:
-    """A finished run of both dialogues whose every answer is `DEADLINE`."""
+    """A finished run of both dialogues whose every answer is `DEADLINE`, then
+    a Unicode line separator, which JSON leaves as it is and ends no row."""
     replies += [SLIDES_REPLY] * 10
     turns = run("all")
-    text = "".join(json.dumps(turn | {"answer": DEADLINE}) + "\n" for turn in turns)
+    answer = {"answer": DEADLINE + "\u2028Buona fortuna."}
+    text = "".join(json.dumps(turn | answer, ensure_ascii=False) + "\n" for turn in turns)
     (RUN / "dialogue.jsonl").write_text(text, "utf-8")
     artefact = json.loads(ARTEFACT.read_bytes())
     from rag.eval import sha256_of
 
     artefact["answers"]["sha256"] = sha256_of(RUN / "dialogue.jsonl")
     ARTEFACT.write_text(json.dumps(artefact), "utf-8")
+
+
+def test_a_run_prints_no_turn_of_the_held_out_split(
+    replies: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What a held-out line was routed to, or that it was refused, would tell
+    what to change for it."""
+    replies += [SLIDES_REPLY] * 10
+    run("all")
+    printed = capsys.readouterr().out
+    assert "d001-1 " in printed
+    assert "d004" not in printed
 
 
 def label(split: str, name: str = "", **first: Any) -> None:
@@ -241,6 +255,14 @@ def test_the_third_reading_settles_only_what_the_passes_disagree_on() -> None:
     with pytest.raises(SystemExit, match="both passes gave: d001-1 f1"):
         main(["report", "--run-id", RUN_ID, "--split", "dev"])
 
+    # Nor does it drop an error both passes found, or a language both read.
+    for agreed, named in (({"errors": [INVENTED]}, "errors"), ({"in_locale": False}, "in_locale")):
+        label("dev", "-a", **agreed)
+        label("dev", "-b", **agreed)
+        label("dev")
+        with pytest.raises(SystemExit, match=f"both passes gave: d001-1 {named}"):
+            main(["report", "--run-id", RUN_ID, "--split", "dev"])
+
 
 @pytest.mark.usefixtures("answered")
 def test_the_held_out_split_is_labelled_apart_and_gives_totals_alone(
@@ -261,4 +283,9 @@ def test_the_held_out_split_is_labelled_apart_and_gives_totals_alone(
     held = report("heldout", facts={"f1": {"label": "absent"}})
     assert set(held) == {"sha256", "agreement", "total"}
     assert held["total"]["passed"] == 0
-    assert "d004" not in capsys.readouterr().out
+
+    # A refused label is explained in a file beside it, not on the terminal.
+    with pytest.raises(SystemExit) as refused:
+        report("heldout", facts={"f1": {"label": "right", "quote": "entro marzo"}})
+    assert "d004" not in str(refused.value) + capsys.readouterr().out
+    assert "d004-1 f1" in (RUN / "problems-heldout.txt").read_text("utf-8")
