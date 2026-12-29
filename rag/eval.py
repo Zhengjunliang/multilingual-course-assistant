@@ -165,6 +165,20 @@ def server_identity(base_url: str, api_key: SecretStr) -> dict[str, Any]:
     return {"version": None}
 
 
+def system_identity(revision: str | None, quantisation: str | None) -> dict[str, Any]:
+    """The generator a run asked: the model, what its operator states of its
+    weights, the server and the decoding."""
+    from config.env import env
+
+    return {
+        "model": env.llm_model,
+        "revision": revision,
+        "quantisation": quantisation,
+        "server": server_identity(env.llm_base_url, env.llm_api_key),
+        "sampling": SAMPLING,
+    }
+
+
 def server_answers(base_url: str, api_key: SecretStr, model: str) -> bool:
     """Whether the OpenAI-compatible server still serves `model`: after a
     failed verdict, it tells a bad reply from a server gone or serving another
@@ -423,13 +437,7 @@ def generate(args: argparse.Namespace) -> None:
                 "top_k": TOP_K,
                 "relevance_cutoff": RELEVANCE_CUTOFF,
             },
-            "system": {
-                "model": env.llm_model,
-                "revision": args.revision,
-                "quantisation": args.quantisation,
-                "server": server_identity(env.llm_base_url, env.llm_api_key),
-                "sampling": SAMPLING,
-            },
+            "system": system_identity(args.revision, args.quantisation),
         }
         if checkpoint.complete(header):
             print(f"{run_id}: complete")
