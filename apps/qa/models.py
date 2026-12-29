@@ -33,17 +33,6 @@ from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-# How many completed exchanges travel with the next question. The constant lives
-# here because this is where the cut is made — the window is the tail of the
-# thread `recent_turns` reads (apps/qa/conversations.py), and by the time the
-# engine is called it has already happened. Nothing downstream knows or needs to
-# know how wide it was.
-#
-# Three, because a 4B model's context is shared with the excerpts the answer is
-# actually grounded in, and those must not be squeezed to make room for older
-# conversation.
-HISTORY_WINDOW_TURNS = 3
-
 
 class Conversation(models.Model):
     """A thread of questions belonging to one student.

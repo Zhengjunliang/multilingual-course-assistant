@@ -45,6 +45,11 @@ logger = logging.getLogger(__name__)
 
 LOCALE_NAMES = {"en": "English", "it": "Italian", "zh": "Chinese"}
 
+# How many completed exchanges travel with the next question. Three, because a
+# 4B model's context is shared with the excerpts the answer is grounded in, and
+# those must not be squeezed to make room for older conversation.
+HISTORY_WINDOW_TURNS = 3
+
 # How much of an earlier answer travels with the next question. Long enough to
 # carry what a pronoun could be pointing at, short enough that three of them do
 # not crowd out the excerpts this turn is actually grounded on.
@@ -86,6 +91,12 @@ class Turn(BaseModel):
 
     question: str
     answer: str
+
+
+def carried(turns: Sequence[Turn]) -> list[Turn]:
+    """The part of a conversation, oldest first, that the router and the answer
+    to its next question are given."""
+    return list(turns[-HISTORY_WINDOW_TURNS:])
 
 
 def format_history_questions(turns: Sequence[Turn]) -> str:

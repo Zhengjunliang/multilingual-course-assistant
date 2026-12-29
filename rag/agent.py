@@ -71,8 +71,12 @@ from rag.search import DEFAULT_RERANK_MODEL, RELEVANCE_CUTOFF, TOP_K, Hit, build
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from rag.chunk import Chunk
+    from qdrant_client import QdrantClient
+
+    from rag.chunk import Chunk, EditionKey
     from rag.crawl import RegistryEntry
+    from rag.index import SparseEncoder
+    from rag.search import Reranker
 
     type Retrieve = Callable[[str], list[Hit]]
     # (url, referrer, unload hook) -> what the fetch produced. The hook is the
@@ -290,6 +294,46 @@ def collections_for(decision: RouteDecision) -> tuple[str, ...]:
     if decision.target == "unifi_web":
         return (WEB_COLLECTION,)
     return (COLLECTION, WEB_COLLECTION)
+
+
+class IndexMissingError(Exception):
+    """None of the collections a question was routed to is in the index."""
+
+
+def retrieve(
+    client: QdrantClient,
+    decision: RouteDecision,
+    dense: DenseEncoder,
+    sparse: SparseEncoder,
+    reranker: Reranker | None,
+    *,
+    scope: Sequence[EditionKey] | None,
+    limit: int = TOP_K,
+) -> list[Hit]:
+    """The excerpts a routed question is answered from: the one retrieval of
+    the site, of this CLI and of the dialogues (rag/dialogue.py).
+
+    It searches the router's rewritten query; generation keeps the student's
+    own wording. `both` is also what the router falls back to, so a question
+    can be aimed at a collection a fresh index has not built yet: it is left
+    out, and the question answered from the other. With neither there is
+    nothing to search, which is `IndexMissingError` and not `[]`: an empty
+    list is a search that found nothing, and is answered with a refusal.
+    """
+    available = tuple(name for name in collections_for(decision) if client.collection_exists(name))
+    if not available:
+        raise IndexMissingError(f"no collection for the target {decision.target!r}")
+    return search(
+        client,
+        decision.query,
+        dense,
+        sparse,
+        reranker,
+        scope=scope,
+        limit=limit,
+        min_score=RELEVANCE_CUTOFF,
+        collections=available,
+    )
 
 
 def pointer_line(locale: str) -> str:
@@ -820,19 +864,15 @@ def main(argv: list[str] | None = None) -> None:
         client = open_client(args.qdrant)
         fetcher = HttpxFetcher()
 
-        def retrieve(query: str) -> list[Hit]:
-            return search(
+        def stored_hits(query: str) -> list[Hit]:
+            return retrieve(
                 client,
-                # Retrieval runs on the rewritten query; generation below keeps the
-                # student's original wording, which is what the answer must address.
-                query,
+                decision.model_copy(update={"query": query}),
                 dense,
                 sparse,
                 reranker,
                 scope=None,
                 limit=args.top_k,
-                min_score=RELEVANCE_CUTOFF,
-                collections=collections_for(decision),
             )
 
         def fetch(url: str, referrer: str | None, unload: Callable[[], None]) -> LiveResult:
@@ -861,7 +901,7 @@ def main(argv: list[str] | None = None) -> None:
             args.question,
             decision,
             completer,
-            retrieve=retrieve,
+            retrieve=stored_hits,
             fetch=fetch,
             registry=latest_by_url(read_registry(args.registry)),
             dense_encoder=partial(cached_dense_encoder, args.dense_model, device="cpu"),

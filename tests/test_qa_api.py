@@ -74,7 +74,7 @@ from apps.qa import inflight, tasks
 from apps.qa import views as views_module
 from apps.qa.conversations import thread
 from apps.qa.engine import LLM_DOWN, Engine, EngineUnavailableError
-from apps.qa.models import HISTORY_WINDOW_TURNS, Conversation, Message
+from apps.qa.models import Conversation, Message
 from apps.qa.serializers import MAX_HISTORY_ANSWER_CHARS, MAX_QUESTION_CHARS
 from apps.qa.tasks import AnswerJob
 from apps.system import activity
@@ -83,6 +83,7 @@ from config.env import env
 from config.request_id import RequestIdFilter
 from rag import index as rag_index
 from rag import search as rag_search
+from rag.answer import HISTORY_WINDOW_TURNS
 from rag.chunk import Chunk
 from rag.index import WEB_COLLECTION, ensure_collection, index_chunks, open_client
 from rag.llm import ChatStreamer

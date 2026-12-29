@@ -38,6 +38,7 @@ from rag.agent import (
     ROUTER_SYSTEM_PROMPT,
     Candidate,
     Decision,
+    IndexMissingError,
     RouteDecision,
     assess_answerable,
     collections_for,
@@ -46,6 +47,7 @@ from rag.agent import (
     main,
     narrow_candidates,
     pointer_line,
+    retrieve,
     route,
 )
 from rag.answer import Turn
@@ -386,6 +388,27 @@ def test_collections_for_maps_each_target_to_real_collection_names() -> None:
     assert collections_for(make_decision("slides")) == (COLLECTION,)
     assert collections_for(make_decision("unifi_web")) == (WEB_COLLECTION,)
     assert collections_for(make_decision("both")) == (COLLECTION, WEB_COLLECTION)
+
+
+def test_retrieval_searches_the_collections_that_exist_and_says_when_none_does(
+    tmp_path: Path,
+) -> None:
+    """A fresh index holds the slides alone: `both` is answered from them, and
+    a question for the missing collection is no search that found nothing."""
+    qdrant = open_client(tmp_path / "qdrant")
+    ensure_collection(qdrant, StubDense().dimension())
+    index_chunks(qdrant, [make_chunk(0, ORM_TEXT)], StubDense(), StubSparse())
+
+    def found(target: Literal["slides", "unifi_web", "both"]) -> list[Hit]:
+        decision = make_decision(target)
+        return retrieve(qdrant, decision, StubDense(), StubSparse(), None, scope=None)
+
+    try:
+        assert [hit.chunk.text for hit in found("both")] == [ORM_TEXT]
+        with pytest.raises(IndexMissingError):
+            found("unifi_web")
+    finally:
+        qdrant.close()
 
 
 def test_pdf_candidates_hold_a_quota_that_never_costs_a_page_slot() -> None:

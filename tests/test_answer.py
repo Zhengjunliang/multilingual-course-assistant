@@ -18,11 +18,13 @@ from test_search import ORM_TEXT, SORT_TEXT
 
 from rag.answer import (
     HISTORY_ANSWER_CHARS,
+    HISTORY_WINDOW_TURNS,
     SYSTEM_PROMPT,
     Message,
     Turn,
     answer,
     build_messages,
+    carried,
     format_context,
     main,
 )
@@ -117,6 +119,13 @@ def test_a_question_with_no_history_builds_exactly_the_prompt_it_did_before() ->
     content = build_messages("What is an ORM?", hits, "it")[1]["content"]
 
     assert content == f"{format_context(hits)}\n\nQuestion: What is an ORM?"
+
+
+def test_the_last_turns_are_carried_in_their_order() -> None:
+    turns = [Turn(question=f"Q{number}", answer="A") for number in range(HISTORY_WINDOW_TURNS + 2)]
+    assert carried(turns) == turns[2:]
+    assert carried(turns[:1]) == turns[:1]
+    assert carried([]) == []
 
 
 def test_history_never_becomes_extra_messages() -> None:

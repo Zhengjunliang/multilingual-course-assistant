@@ -24,7 +24,7 @@ and the worker query at the same time (docker-compose.yml). In a trace
 beside the search, `retrieve`.
 
 Retrieval and generation logic is not reimplemented here. This module routes
-through `rag.agent.route`, retrieves through `rag.search.search` and generates
+through `rag.agent.route`, retrieves through `rag.agent.retrieve` and generates
 through `rag.answer.answer`, whose tokens it forwards one at a time. What it
 yields are the event models of apps/qa/contract.py; the SSE framing around them
 belongs to the HTTP layer and never appears in this file.
@@ -47,11 +47,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from apps.qa.contract import Citation, EndEvent, Event, StartEvent, StepEvent, TokenEvent
-from rag.agent import collections_for, route
+from rag.agent import IndexMissingError, retrieve, route
 from rag.answer import answer
 from rag.chunk import detect_locale
 from rag.llm import observe
-from rag.search import RELEVANCE_CUTOFF, TOP_K, search
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -194,45 +193,25 @@ class Engine:
         yield StepEvent(name="retrieve", ms=None)
         retrieving = time.monotonic()
         try:
-            # `both` is also what the router falls back to, so a question can be
-            # aimed at a collection this index never built: a fresh checkout
-            # follows docs/development.md, runs `rag.index` under its default
-            # `--collection slides`, and has no `unifi_web` at all. Dropping what
-            # is absent keeps such a question answerable from the half that
-            # exists, instead of turning a perfectly good slides corpus into an outage.
-            available = tuple(
-                name for name in collections_for(decision) if self.client.collection_exists(name)
-            )
-            if not available:
-                raise EngineUnavailableError(
-                    "The search index cannot answer yet. Build it with "
-                    "`uv run python -m rag.index data/chunks`."
-                )
-
-            # No `except ValueError` around this: with the collections checked
-            # above, the remaining ones are payload drift and mismatched reranker
-            # output — real defects, which deserve a traceback in the log rather
-            # than an outage telling the caller to rebuild an index that is fine.
+            # No `except ValueError` around this: an index that is not built is
+            # `IndexMissingError`, and the ValueErrors left are payload drift and
+            # mismatched reranker output, real defects, which deserve a traceback
+            # in the log rather than an outage telling the caller to rebuild an
+            # index that is fine.
             with (
                 _taken(self.gpu),
                 observe("retrieve", as_type="retriever", input=decision.query) as retrieval,
             ):
-                hits = search(
-                    self.client,
-                    # Retrieval runs on the rewritten query; generation below
-                    # keeps the student's original wording, which is what must
-                    # be answered.
-                    decision.query,
-                    self.dense,
-                    self.sparse,
-                    self.reranker,
-                    scope=scope,
-                    limit=TOP_K,
-                    min_score=RELEVANCE_CUTOFF,
-                    collections=available,
+                hits = retrieve(
+                    self.client, decision, self.dense, self.sparse, self.reranker, scope=scope
                 )
                 citations = [Citation.of(hit) for hit in hits]
                 retrieval.update(output=[{"marker": c.marker, "score": c.score} for c in citations])
+        except IndexMissingError as exc:
+            raise EngineUnavailableError(
+                "The search index cannot answer yet. Build it with "
+                "`uv run python -m rag.index data/chunks`."
+            ) from exc
         except ResponseHandlingException as exc:
             # qdrant-client wraps two failures in this one class: the transport
             # (the server is down or unreachable) and a 200 reply it could not

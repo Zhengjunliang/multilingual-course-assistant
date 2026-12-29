@@ -26,8 +26,8 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from apps.qa.models import HISTORY_WINDOW_TURNS, Conversation, Message
-from rag.answer import Turn
+from apps.qa.models import Conversation, Message
+from rag.answer import Turn, carried
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Sequence
@@ -119,19 +119,19 @@ def recent_turns(conversation: Conversation) -> list[Turn]:
     rather than paired with the next answer, which belongs to a different
     question.
     """
-    recent = thread(
+    messages = thread(
         conversation.current_leaf_id, Message.objects.filter(conversation=conversation)
-    )[-HISTORY_WINDOW_TURNS * 2 :]
+    )
 
     turns: list[Turn] = []
     asked: Message | None = None
-    for message in recent:
+    for message in messages:
         if message.role == Message.Role.USER:
             asked = message
         elif asked is not None:
             turns.append(Turn(question=asked.text, answer=message.text))
             asked = None
-    return turns
+    return carried(turns)
 
 
 def added_to(conversation: Conversation) -> set[int]:

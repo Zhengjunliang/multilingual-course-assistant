@@ -17,9 +17,9 @@ from rest_framework import serializers
 
 from apps.qa import inflight
 from apps.qa.conversations import thread
-from apps.qa.models import HISTORY_WINDOW_TURNS, Conversation, Feedback, Message
+from apps.qa.models import Conversation, Feedback, Message
 from config.errors import ErrorCode, FieldReason, fail, field_error
-from rag.answer import Turn
+from rag.answer import HISTORY_WINDOW_TURNS, Turn
 from rag.chunk import normalize_locale
 
 if TYPE_CHECKING:
