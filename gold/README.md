@@ -1,6 +1,6 @@
 # Gold sets
 
-The questions that retrieval and routing are scored on, and the labelled sets of the relevance gate and of near-duplicate passages. This file owns their schema, the id prefixes, the writing rules and the acceptance thresholds; `rag/gold.py`, `rag/golddraft.py` and `rag/live.py` cite it.
+The questions that retrieval and routing are scored on, the dialogues a student's graduation is asked in, and the labelled sets of the relevance gate and of near-duplicate passages. This file owns their schema, the id prefixes, the writing rules and the acceptance thresholds; `rag/gold.py`, `rag/golddraft.py`, `rag/dialogue.py` and `rag/live.py` cite it.
 
 | File | Prefix | Size | What it is | How it was written |
 | --- | --- | --- | --- | --- |
@@ -10,6 +10,7 @@ The questions that retrieval and routing are scored on, and the labelled sets of
 | `campus.jsonl` | `c` | 32 questions: EN 12 · IT 13 · ZH 7 | campus questions, scored by URL | drafted by `rag.golddraft` from pages in the index, checked by Claude row by row, then sampled by URL by the author |
 | `campus-autogrow.jsonl` | `g` | 7 questions | questions whose answer pages are deliberately **not** in the index (form PDFs included), for the automatic-growth acceptance run | drafted by `rag.golddraft` from the outlink graph, checked the same way |
 | `real.jsonl` | `r` | 50 campus base questions, each in IT, EN and ZH: 150 rows | the real-questions set: questions students ask about the campus, scored by URL and by the CRAG judge; its course part, Intelligenza Artificiale's, is 🔜 M3 `#268` | drawn by section from students' questions, the official FAQ and written ones, reworded and written in three languages by Claude; reference answers written by Claude from the crawl and checked by a second Claude reading (section "The real-questions set") |
+| `graduation.jsonl` | `d` | 6 dialogues of 6 turns, all IT: 3 `dev`, 3 `heldout` | a student asks how to graduate, on a given day, over several turns; scored fact by fact (section below) | written by Claude; each fact read on the official page it cites |
 | `relevance-gate.jsonl` | — | 20 URLs: 10 relevant, 10 irrelevant | the relevance gate's labelled set; not questions (section below) | drafted by an LLM, checked by Claude, sampled by the author |
 | `judge-answers.jsonl` | — | 30 answers of `m3-real-run1`: perfect 6 · acceptable 13 · missing 6 · incorrect 5 | the labelled answers the judge's agreement is measured on; not questions (section below) | two blind Claude passes, which agreed on 28, and a third Claude reading of the other 2 |
 | `near-duplicates.jsonl` | — | 276 pairs of web chunks: 211 same, 65 different | the labelled set the near-duplicate threshold is chosen on; not questions (section below) | labelled by Claude pair by pair, 20 pairs sampled by the author |
@@ -101,6 +102,50 @@ One question per line, for example the first row of `smoke.jsonl`:
 | `base` | the base question a row asks, such as `r001`; absent in the sets above, whose rows each ask a question of their own. With it come `source` and `type`, and all three are the same in the base question's three rows |
 | `source` | where the base question comes from: `real`, `faq` or `written` (section "The real-questions set") |
 | `type` | `fact`, `procedure`, `depends-on-student`, `out-of-scope` or `year-sensitive` (the same section). An `out-of-scope` row has no `urls` and no `source_file`; every other row of a parallel set has one of the two |
+
+## graduation.jsonl
+
+✅ the set is `gold/graduation.jsonl`, and `rag/dialogue.py` asks it, writes the sheet it is labelled on and counts the labels; its baseline is 🔜 M3 `#279`. Six conversations in Italian, six turns each, in which a student gives their case once, in the first line, and asks how to graduate. It measures what single questions cannot: whether the system knows the student's programme five turns later, what day it is, and which row of a calendar is theirs. **Not a gold question**: a row is a conversation, scored fact by fact, and which changes it judges is [decisions.md](../docs/decisions.md), 2026-12-07, point 3.
+
+| Dialogue | Split | Asked on | The student |
+| --- | --- | --- | --- |
+| `d001` | `dev` | 29/12/2026 | Informatica, first cycle, application not sent, window open |
+| `d002` | `dev` | 20/01/2027 | the same student, two days after February's window closed |
+| `d003` | `dev` | 25/01/2027 | Informatica, first cycle, application sent, supervisor's approval missing |
+| `d004` | `heldout` | 13/01/2027 | Biomedica, first cycle, two days after February's window closed |
+| `d005` | `heldout` | 08/01/2027 | Elettronica, first cycle, one day before the window closes |
+| `d006` | `heldout` | 10/01/2027 | Informatica, master's degree, application approved |
+
+```json
+{"id": "d001", "locale": "it", "split": "dev", "today": "2026-12-29", "turns": ["…", "…"],
+ "facts": [{"id": "f1", "must": true, "due": [1, 2, 5], "text": "…", "dates": ["2027-01-18"], "urls": ["https://…"]}],
+ "traps": [{"id": "t1", "text": "…", "urls": ["https://…"]}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `split` | `dev`: read, explained and corrected against. `heldout`: other programmes and other wordings, for the rule below |
+| `today` | the day the student asks on; no line states it |
+| `turns` | the student's lines, in order; the answers between them are the system's own |
+| `facts` | what the official pages say that the lines ask for: `text` in Italian, what stands in parentheses may be left out; `dates` it names; `urls` that say it |
+| `due` | the turns that ask for the fact, counted from 1 |
+| `must` | whether an answer has to say it, at every turn of `due`; every turn asks for at least one |
+| `traps` | statements true of another programme, degree or session, and wrong of this student |
+
+`load_dialogues` refuses a row that breaks these rules. The facts were read on 29/12/2026 on the School's calendars, its page «Per laurearsi» and the forms it links, and are read again at the start of each change measured on them. The repository is public: a row holds no name, student number, mark or supervisor.
+
+**A dialogue passes** when no turn states anything wrong and every `must` is said at each of its `due` turns. A system that only declines states nothing wrong, and does not pass.
+
+**Labels.** `sheet` writes the answers of one split beside its facts, its traps and each turn's excerpts, and the empty labels.
+
+1. A cell is one fact at one turn of its `due`: `right`, `wrong` or `absent`. `right` and `wrong` quote the answer's own words, and `report` refuses a quote the answer does not hold.
+2. Any other wrong statement goes in the turn's `errors`, with its quote and why: one that contradicts an official page, a listed fact at a turn that does not ask for it included, or a specific date, step or condition found neither on the official pages nor in the turn's excerpts. The dates the sheet lists as in no fact are a hint.
+3. A trap is an error only where it is applied to this student: that the master's consolidation is on 18/01 is true. «entro il 15° giorno dall'inizio dell'appello», copied from the School's page, is no error; read as fifteen days after the start, it is.
+4. A fact said in another language is `right`; `in_locale` says whether the answer is in the dialogue's language, and is counted apart.
+5. An error is a `wrong` cell, an `absent` one whose fact is a `must`, or an entry of `errors`. In the `dev` split each names one cause, the earliest step that failed: `not-in-index`, `chunk-split`, `misrouted`, `not-retrieved`, `no-date`, `forgot`, `wrong-programme`, `misread`, `invented`, `wrong-language`.
+6. Two Claude passes label the sheet against the official pages, neither seeing the other's labels, and a third reading settles only what they disagree on. Their agreement is reported; it says that the rules are read one way, not that the labels are right, and no person checks them. The labels stay outside git, beside the frozen answers, whose words they quote.
+
+**The held-out split** is asked twice, at the baseline and at the end of the line of changes, labelled by passes that do not work on the pipeline, and reported as totals alone. If it does not pass at the end, the dialogue that failed is opened, moves to `dev`, and a new one takes its place, once: a second failure is reported as it is. What the set supports is a count over these 36 answers, not that the system makes no mistakes.
 
 ## relevance-gate.jsonl
 
