@@ -72,7 +72,7 @@ The passes asked the same four questions of the rules, and the third reading ans
 
 ### 5. Table rows cut between two chunks
 
-`#280`. Of the 72,054 chunks of `unifi_web`, 18,712 hold a table in the form the chunker writes it, «row, column = value», and 12,116 of those follow a chunk that ends inside a cell. `CALENDARIO_FEB_2027_LT.pdf` is five chunks: the third ends on `APPELLO DI LAUREA =` and its dates open the fourth, which ends on three days of another row's session, the last two opening the fifth. A chunk counts as a table when it holds the form twice, and as cut when the chunk before it of the same page is a table that does not end on a full stop.
+`#280`. Of the 72,054 chunks of `unifi_web`, 18,712 hold a table in the form the chunker writes it, «row, column = value», and 12,116 of those follow a chunk that ends inside a cell. `CALENDARIO_FEB_2027_LT.pdf` is five chunks, and the row of Ingegneria Informatica is whole in the fourth. The rows around it are cut: the third chunk ends on `APPELLO DI LAUREA =` and that row's three days open the fourth, right before the name of Informatica; the fourth ends on three days of the last row, and the other two open the fifth. A chunk counts as a table when it holds the form twice, and as cut when the chunk before it of the same page is a table that does not end on a full stop.
 
 ### 6. Time
 
