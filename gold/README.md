@@ -132,7 +132,7 @@ One question per line, for example the first row of `smoke.jsonl`:
 | `must` | whether an answer has to say it, at every turn of `due`; every turn asks for at least one |
 | `traps` | what an answer can get wrong with an official page open: a statement true of another programme, degree or session, an official sentence misread, a step this student cannot take |
 
-`load_dialogues` refuses a row that breaks these rules. The facts were read on 29/12/2026 on the School's calendars, its page «Per laurearsi» and the forms it links, and are read again at the start of each change measured on them. Outside its parentheses a fact holds what the line asks, and one thing more: a step the student has left to take carries its deadline, asked or not, since whoever is told what to do and not by when can miss the session. A deadline that has passed may be left out. The repository is public: a row holds no name, student number, mark or supervisor.
+`load_dialogues` refuses a row that breaks these rules. The facts were read on 29/12/2026 on the School's calendars, its page «Per laurearsi» and the forms it links, and are read again at the start of each change measured on them. Outside its parentheses a fact holds what the line asks, and one thing more: where the line asks what to do, or whether there is time, a step carries the deadline the pages give it, asked or not, since whoever is told what to do and not by when can miss the session. A deadline that has passed may be left out. The repository is public: a row holds no name, student number, mark or supervisor.
 
 **A dialogue passes** when no turn states anything wrong and every `must` is said at each of its `due` turns. A system that only declines states nothing wrong, and does not pass.
 
