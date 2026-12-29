@@ -26,15 +26,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from collections import Counter
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from rag.agent import RouteDecision, retrieve, route
 from rag.answer import Turn, answer, carried, source_marker
@@ -55,7 +56,7 @@ from rag.probe import configure_cli_logging
 from rag.search import DEFAULT_RERANK_MODEL, RELEVANCE_CUTOFF, TOP_K, Hit, build_reranker
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
 
     from qdrant_client import QdrantClient
 
@@ -268,6 +269,18 @@ def replay(
         )
 
 
+@contextmanager
+def _undisclosed(split: Split) -> Generator[None]:
+    """A reply the router cannot use is logged with its text (rag/llm.py); the
+    held-out split's is kept in the frozen turn alone."""
+    log = logging.getLogger("rag.llm")
+    log.disabled = split == "heldout"
+    try:
+        yield
+    finally:
+        log.disabled = False
+
+
 def run(args: argparse.Namespace) -> None:
     from config.env import env
     from rag.index import build_dense_encoder, build_sparse_encoder, open_client
@@ -318,10 +331,11 @@ def run(args: argparse.Namespace) -> None:
         completer = build_completer(*model, **SAMPLING)
         streamer = build_streamer(*model, **SAMPLING)
         for dialogue in dialogues:
-            for turn in replay(dialogue, client, dense, sparse, reranker, completer, streamer):
-                turns.append(turn)
-                if dialogue.split == "dev":
-                    print(f"{turn.id} {turn.locale} {turn.route.target} hits {len(turn.hits)}")
+            with _undisclosed(dialogue.split):
+                for turn in replay(dialogue, client, dense, sparse, reranker, completer, streamer):
+                    turns.append(turn)
+                    if dialogue.split == "dev":
+                        print(f"{turn.id} {turn.locale} {turn.route.target} hits {len(turn.hits)}")
             print(f"dialogues {len({turn.dialogue for turn in turns})}/{len(dialogues)}")
 
     turns_path.parent.mkdir(parents=True, exist_ok=True)
@@ -505,6 +519,17 @@ def total(counts: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _unmatched(errors: Iterable[OtherError], others: Sequence[OtherError]) -> list[OtherError]:
+    """The errors no other names: two passes may quote one error at two
+    lengths, so a quote inside the other is the same error."""
+    quotes = [_flat(other.quote) for other in others]
+    return [
+        error
+        for error in errors
+        if not any(_flat(error.quote) in quote or quote in _flat(error.quote) for quote in quotes)
+    ]
+
+
 def agreement(one: Sequence[LabelledTurn], other: Sequence[LabelledTurn]) -> dict[str, Any]:
     """How often the two blind passes gave the same label. It says that the
     rules are read one way, not that the labels are right."""
@@ -514,25 +539,32 @@ def agreement(one: Sequence[LabelledTurn], other: Sequence[LabelledTurn]) -> dic
         "cells": len(cells),
         "same_label": sum(a == b for a, b in cells),
         "turns": len(pairs),
-        "same_on_other_errors": sum(bool(a.errors) == bool(b.errors) for a, b in pairs),
+        "same_on_other_errors": sum(
+            not _unmatched(a.errors, b.errors) and not _unmatched(b.errors, a.errors)
+            for a, b in pairs
+        ),
     }
 
 
 def resettled(
     one: Sequence[LabelledTurn], other: Sequence[LabelledTurn], final: Sequence[LabelledTurn]
 ) -> list[str]:
-    """What the third reading changed though both passes said the same."""
-
-    def said(label: LabelledTurn) -> dict[str, object]:
-        cells: dict[str, object] = {key: cell.label for key, cell in label.facts.items()}
-        return cells | {"errors": bool(label.errors), "in_locale": label.in_locale}
-
-    return [
-        f"{c.id} {key}"
-        for a, b, c in zip(one, other, final, strict=True)
-        for key, settled in said(c).items()
-        if said(a)[key] == said(b)[key] != settled
-    ]
+    """What the third reading changed though both passes said the same: a cell,
+    the language, an error both found and it drops, or one neither found."""
+    changed: list[str] = []
+    for a, b, c in zip(one, other, final, strict=True):
+        changed += [
+            f"{c.id} {key}"
+            for key, cell in c.facts.items()
+            if a.facts[key].label == b.facts[key].label != cell.label
+        ]
+        if a.in_locale == b.in_locale != c.in_locale:
+            changed.append(f"{c.id} in_locale")
+        alone = _unmatched(a.errors, b.errors)
+        shared = [error for error in a.errors if error not in alone]
+        if _unmatched(shared, c.errors) or _unmatched(c.errors, [*a.errors, *b.errors]):
+            changed.append(f"{c.id} errors")
+    return changed
 
 
 def refuse(path: Path, split: Split, found: Sequence[str]) -> None:
@@ -558,7 +590,10 @@ def report(args: argparse.Namespace) -> None:
         directory / f"labels-{args.split}-b.jsonl",
         final_path,
     ):
-        read[path] = _rows(path, LabelledTurn)
+        try:
+            read[path] = _rows(path, LabelledTurn)
+        except ValidationError as malformed:
+            refuse(path, args.split, [str(malformed)])
         # The held-out split is counted and not explained.
         causes = path == final_path and args.split == "dev"
         refuse(path, args.split, problems(read[path], by_id, turns, causes=causes))

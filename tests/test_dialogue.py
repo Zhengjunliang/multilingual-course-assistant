@@ -146,15 +146,18 @@ def answered(replies: list[str]) -> None:
 
 
 def test_a_run_prints_no_turn_of_the_held_out_split(
-    replies: list[str], capsys: pytest.CaptureFixture[str]
+    replies: list[str], capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     """What a held-out line was routed to, or that it was refused, would tell
-    what to change for it."""
-    replies += [SLIDES_REPLY] * 10
+    what to change for it; so would an unusable reply of the router, which is
+    logged with its text."""
+    replies += [SLIDES_REPLY] * 4 + ["a dev reply"] + [SLIDES_REPLY] * 4 + ["a held-out reply"]
     run("all")
     printed = capsys.readouterr().out
     assert "d001-1 " in printed
     assert "d004" not in printed
+    assert "a dev reply" in caplog.text
+    assert "a held-out reply" not in caplog.text
 
 
 def label(split: str, name: str = "", **first: Any) -> None:
@@ -255,13 +258,47 @@ def test_the_third_reading_settles_only_what_the_passes_disagree_on() -> None:
     with pytest.raises(SystemExit, match="both passes gave: d001-1 f1"):
         main(["report", "--run-id", RUN_ID, "--split", "dev"])
 
-    # Nor does it drop an error both passes found, or a language both read.
-    for agreed, named in (({"errors": [INVENTED]}, "errors"), ({"in_locale": False}, "in_locale")):
-        label("dev", "-a", **agreed)
-        label("dev", "-b", **agreed)
-        label("dev")
-        with pytest.raises(SystemExit, match=f"both passes gave: d001-1 {named}"):
+    label("dev", "-a", in_locale=False)
+    label("dev", "-b", in_locale=False)
+    label("dev")
+    with pytest.raises(SystemExit, match="both passes gave: d001-1 in_locale"):
+        main(["report", "--run-id", RUN_ID, "--split", "dev"])
+
+
+# The same error quoted at another length, and another error.
+SHORTER = INVENTED | {"quote": "è il 5 marzo"}
+WINDOW = INVENTED | {"quote": "La domanda si presenta entro", "why": "it is sent, not presented"}
+
+
+@pytest.mark.usefixtures("answered")
+@pytest.mark.parametrize(
+    ("one", "other", "final", "stands"),
+    [
+        ([INVENTED], [SHORTER], [INVENTED], True),
+        ([INVENTED], [SHORTER], [], False),
+        ([INVENTED, WINDOW], [INVENTED, WINDOW], [INVENTED], False),
+        ([INVENTED], [INVENTED], [WINDOW], False),
+        ([INVENTED], [INVENTED], [INVENTED, WINDOW], False),
+        # Each pass found one of its own: the third reading settles both.
+        ([INVENTED], [WINDOW], [], True),
+        ([INVENTED], [WINDOW], [WINDOW], True),
+        ([INVENTED], [], [INVENTED], True),
+    ],
+)
+def test_an_error_both_passes_found_stands_and_no_other_is_added(
+    one: list[Any], other: list[Any], final: list[Any], stands: bool
+) -> None:
+    label("dev", "-a", errors=one)
+    label("dev", "-b", errors=other)
+    label("dev", errors=final)
+    if not stands:
+        with pytest.raises(SystemExit, match="both passes gave: d001-1 errors"):
             main(["report", "--run-id", RUN_ID, "--split", "dev"])
+        return
+    main(["report", "--run-id", RUN_ID, "--split", "dev"])
+    counted = json.loads(ARTEFACT.read_bytes())["labels"]["dev"]
+    assert counted["total"]["wrong"] == len(final)
+    assert counted["agreement"]["same_on_other_errors"] == (5 if other == [SHORTER] else 4)
 
 
 @pytest.mark.usefixtures("answered")
@@ -289,3 +326,9 @@ def test_the_held_out_split_is_labelled_apart_and_gives_totals_alone(
         report("heldout", facts={"f1": {"label": "right", "quote": "entro marzo"}})
     assert "d004" not in str(refused.value) + capsys.readouterr().out
     assert "d004-1 f1" in (RUN / "problems-heldout.txt").read_text("utf-8")
+
+    # Nor is a row that is no label at all, whose text pydantic would quote.
+    with pytest.raises(SystemExit) as malformed:
+        report("heldout", errors=[{"quote": "entro il 18/01/2027"}])
+    assert "18/01" not in str(malformed.value) + capsys.readouterr().out
+    assert "errors.0.why" in (RUN / "problems-heldout.txt").read_text("utf-8")
